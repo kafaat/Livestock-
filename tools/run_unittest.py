@@ -27,7 +27,7 @@ def flatten(suite):
 class RecordedResult(unittest.TextTestResult):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
-        self.records={};self.events=[];self.subtest_counts={'total':0,'passed':0,'failed':0,'errors':0}
+        self.records={};self.fixture_records=[];self.events=[];self.subtest_counts={'total':0,'passed':0,'failed':0,'errors':0}
 
     def startTest(self,test):
         super().startTest(test)
@@ -35,7 +35,17 @@ class RecordedResult(unittest.TextTestResult):
         self.events.append({'event':'start','id':test.id(),'at':datetime.now(timezone.utc).isoformat()})
 
     def mark(self,test,status,details=None):
-        item=self.records[test.id()]
+        item=self.records.get(test.id())
+        if item is None:
+            # unittest reports class/module fixtures without startTest/stopTest.
+            # Keep each callback: several class cleanups can share the same id.
+            if status=='passed':
+                status='error';details='Success reported without startTest'
+            self.fixture_records.append({'id':test.id(),'status':status,'seconds':0,
+                                         'messages':[details] if details else []})
+            self.events.append({'event':'fixture','id':test.id(),'status':status,
+                                'index':len(self.fixture_records)})
+            return
         if item['status']!='error' or status=='error':item['status']=status
         if details:item['messages'].append(details)
 
@@ -74,6 +84,29 @@ class RecordedResult(unittest.TextTestResult):
         super().stopTest(test)
 
 
+def count_records(records):
+    counts={name:sum(r['status']==status for r in records) for name,status in [('passed','passed'),('failed','failed'),('errors','error'),('skipped','skipped')]}
+    counts['total']=len(records)
+    not_run=sum(row['status']=='not_run' for row in records)
+    if not_run:counts['not_run']=not_run
+    return counts
+
+
+def junit_suite(name,records,synthetic_class=None):
+    counts=count_records(records)
+    suite_xml=ET.Element('testsuite',name=name,tests=str(counts['total']),failures=str(counts['failed']),
+                         errors=str(counts['errors']+counts.get('not_run',0)),skipped=str(counts['skipped']))
+    for index,row in enumerate(records,1):
+        if synthetic_class:classname,case_name=synthetic_class,f'{row["id"]} [{index}]'
+        else:classname,case_name=row['id'].rsplit('.',1)
+        case=ET.SubElement(suite_xml,'testcase',classname=classname,name=case_name,time=f'{row["seconds"]:.6f}')
+        if row['status']!='passed':
+            tag={'failed':'failure','error':'error','skipped':'skipped','not_run':'error'}[row['status']]
+            attributes={'type':'not_run'} if row['status']=='not_run' else {}
+            ET.SubElement(case,tag,attributes).text='\n'.join(row['messages'])
+    return suite_xml
+
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--catalog',action='store_true');parser.add_argument('--junit',type=Path)
     parser.add_argument('--module',action='append',dest='modules',help='Run only these named modules for an affected-component gate.')
@@ -91,27 +124,51 @@ def main():
     if junit.exists():parser.error('Evidence path already exists; choose a fresh run')
     junit.parent.mkdir(parents=True,exist_ok=True)
     result=unittest.TextTestRunner(verbosity=2,resultclass=RecordedResult).run(suite)
-    if set(result.records)!=set(ids):
-        print('Execution/catalog mismatch',file=sys.stderr);return 2
-    records=[result.records[i] for i in ids]
-    counts={name:sum(r['status']==status for r in records) for name,status in [('passed','passed'),('failed','failed'),('errors','error'),('skipped','skipped')]}
-    counts['total']=len(ids)
-    suite_xml=ET.Element('testsuite',name='livestock-unittest',tests=str(counts['total']),failures=str(counts['failed']),errors=str(counts['errors']),skipped=str(counts['skipped']))
-    for row in records:
-        classname,name=row['id'].rsplit('.',1)
-        case=ET.SubElement(suite_xml,'testcase',classname=classname,name=name,time=f'{row["seconds"]:.6f}')
-        if row['status']!='passed':
-            tag={'failed':'failure','error':'error','skipped':'skipped'}[row['status']]
-            ET.SubElement(case,tag).text='\n'.join(row['messages'])
+    missing=[i for i in ids if i not in result.records]
+    unexpected=[i for i in result.records if i not in set(ids)]
+    incomplete=[i for i,row in result.records.items() if 'seconds' not in row]
+    for i in incomplete:
+        row=result.records[i]
+        row['seconds']=time.perf_counter()-row.pop('started')
+        row['status']='error';row['messages'].append('Missing stopTest: method did not complete its lifecycle')
+        result.events.append({'event':'incomplete','id':i,'status':'error'})
+    records=[result.records[i] if i in result.records else
+             {'id':i,'status':'not_run','seconds':0,'messages':['Collected method never received startTest; it was not executed.']}
+             for i in ids]
+    result.events.extend({'event':'not_run','id':i,'status':'not_run'} for i in missing)
+    matches=not (missing or unexpected or incomplete)
+    if not matches:print('Execution/catalog mismatch; see reported unexecuted or incomplete methods',file=sys.stderr)
+    counts=count_records(records)
+    suite_xml=junit_suite('livestock-unittest',records)
+    extra_suites=[]
+    if result.fixture_records:
+        extra_suites.append(junit_suite('livestock-unittest-fixtures',result.fixture_records,'unittest.fixtures'))
+    if unexpected:
+        extra_suites.append(junit_suite('livestock-unittest-uncatalogued',[
+            {'id':i,'status':'error','seconds':result.records[i]['seconds'],
+             'messages':['Method executed outside the collected catalog.',json.dumps(result.records[i])]}
+            for i in unexpected],'unittest.uncatalogued'))
+    if extra_suites:
+        suites=[suite_xml,*extra_suites]
+        suite_xml=ET.Element('testsuites',**{name:str(sum(int(s.get(name)) for s in suites))
+                                           for name in ['tests','failures','errors','skipped']})
+        suite_xml.extend(suites)
     ET.ElementTree(suite_xml).write(junit,encoding='utf-8',xml_declaration=True)
     junit.with_suffix('.events.jsonl').write_text(''.join(json.dumps(e,ensure_ascii=False)+'\n' for e in result.events))
     catalog='\n'.join(ids)+'\n';junit.with_suffix('.catalog.txt').write_text(catalog)
     summary={'runner':'unittest','test_counts':counts,'subtest_counts_separate':result.subtest_counts,
-             'catalog_sha256':hashlib.sha256(catalog.encode()).hexdigest(),'catalog_matches_execution':True,
+             'catalog_sha256':hashlib.sha256(catalog.encode()).hexdigest(),'catalog_matches_execution':matches,
              'pytest_events_claimed':False,'production_accepted':False}
+    if result.fixture_records or not matches:
+        summary['execution_counts']={'collected':len(ids),'started':len(result.records),'completed':len(result.records)-len(incomplete)}
+        summary['execution_discrepancy']={'not_started':missing,'incomplete':incomplete,'unexpected':unexpected}
+    if result.fixture_records:
+        summary['fixture_counts_separate']=count_records(result.fixture_records)
+        summary['fixture_results']=result.fixture_records
+    if unexpected:summary['unexpected_results']=[result.records[i] for i in unexpected]
     junit.with_suffix('.summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
     print(json.dumps(summary,ensure_ascii=False))
-    return 0 if result.wasSuccessful() and not counts['skipped'] and not counts['failed'] and not counts['errors'] else 1
+    return 0 if result.wasSuccessful() and matches and not result.fixture_records and not counts['skipped'] and not counts['failed'] and not counts['errors'] else 1
 
 
 if __name__=='__main__':raise SystemExit(main())
