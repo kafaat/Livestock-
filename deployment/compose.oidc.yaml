@@ -1,0 +1,12 @@
+services:
+  access:
+    environment:
+      OIDC_ISSUER: ${OIDC_ISSUER:?Set the exact issuer origin}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set the explicit registered client}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:?Set the registered Web callback}
+      OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+    secrets:
+      - oidc_client_secret
+secrets:
+  oidc_client_secret:
+    file: ${OIDC_CLIENT_SECRET_FILE:?Set the private client secret file path}

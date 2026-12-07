@@ -5,7 +5,7 @@ export const $ = selector => document.querySelector(selector);
 export const $$ = selector => [...document.querySelectorAll(selector)];
 export const speciesNames = { cattle: "أبقار", sheep: "أغنام", goat: "ماعز" };
 export const sexNames = { female: "أنثى", male: "ذكر", unknown: "غير معروف" };
-export const roleNames = { owner: "مالك المزرعة", manager: "مدير", operator: "مشغّل", viewer: "عرض فقط" };
+export const roleNames = { owner: "مالك المزرعة", manager: "مدير", operator: "مشغّل", viewer: "عرض فقط",veterinarian:'طبيب بيطري',nutritionist:'مختص تغذية',storekeeper:'أمين مخزن',accountant:'محاسب',collaborator:'شريك بموارد محددة' };
 
 export function element(tag, className = "", text) {
   const node = document.createElement(tag);

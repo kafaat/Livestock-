@@ -20,15 +20,11 @@ from starlette.responses import Response
 
 from common.api import DomainError, bearer_token, install_errors
 from common.db import Database
+from common.permissions import ROLE_PERMISSIONS, BASE_ROLES
 
 SCHEMA = Path(__file__).with_name('schema.sql').read_text()
 KDF_ITERATIONS = 600_000
-PERMISSIONS = {
-    'owner': {'herd.read','herd.write','operations.read','operations.write'},
-    'manager': {'herd.read','herd.write','operations.read','operations.write'},
-    'operator': {'herd.read','herd.write','operations.read','operations.write'},
-    'viewer': {'herd.read','operations.read'},
-}
+PERMISSIONS = ROLE_PERMISSIONS
 
 
 def canonical_username(value: str) -> str:
@@ -60,7 +56,7 @@ def token_hash(token: str) -> str:
 
 def provision(db_path, *, username: str, password: str, display_name: str,
               tenant_name: str='مزرعتي',farm_name: str='المزرعة',role: str='owner',
-              tenant_id: str|None=None,farm_id: str|None=None) -> dict:
+              tenant_id: str|None=None,farm_id: str|None=None,database=None) -> dict:
     """Local administrator CLI/test function. Never exposed as an HTTP bypass."""
     if role not in PERMISSIONS:
         raise ValueError('Invalid role')
@@ -70,7 +66,8 @@ def provision(db_path, *, username: str, password: str, display_name: str,
     if not all(isinstance(s,str) and s.strip() and len(s)<=160 for s in [display_name,tenant_name,farm_name]):
         raise ValueError('Invalid account/farm display name')
     encoded=password_hash(password)
-    db=Database(db_path);db.initialize(SCHEMA)
+    db=database if database is not None else Database(db_path)
+    db.initialize(SCHEMA)
     tenant_id=tenant_id or str(uuid4());farm_id=farm_id or str(uuid4());actor_id=str(uuid4())
     with db.transaction() as con:
         con.execute('INSERT OR IGNORE INTO tenants(id,name) VALUES (?,?)',(tenant_id,tenant_name))
@@ -81,7 +78,10 @@ def provision(db_path, *, username: str, password: str, display_name: str,
         con.execute('INSERT INTO users(id,tenant_id,username,display_name,password_hash) VALUES(?,?,?,?,?)',
                     (actor_id,tenant_id,username,display_name.strip(),encoded))
         con.execute('INSERT INTO memberships(tenant_id,farm_id,user_id,role) VALUES(?,?,?,?)',
-                    (tenant_id,farm_id,actor_id,role))
+                    (tenant_id,farm_id,actor_id,role if role in BASE_ROLES else 'viewer'))
+        if role not in BASE_ROLES:
+            con.execute('INSERT INTO role_profiles(tenant_id,farm_id,user_id,role) VALUES(?,?,?,?)',
+                        (tenant_id,farm_id,actor_id,role))
     return {'actor_id':actor_id,'tenant_id':tenant_id,'farm_id':farm_id,'username':username,'role':role}
 
 
@@ -105,7 +105,7 @@ class Authorization(BaseModel):
     permission: StrictStr=Field(min_length=1,max_length=64)
 
 
-def create_app(db_path, *, clock=None, session_seconds:int=8*3600) -> FastAPI:
+def create_app(db_path, *, clock=None, session_seconds:int=8*3600, oidc_settings=None) -> FastAPI:
     if not 1<=session_seconds<=86400:
         raise ValueError('session_seconds outside supported bounds')
     clock=clock or (lambda:datetime.now(timezone.utc))
@@ -132,13 +132,14 @@ def create_app(db_path, *, clock=None, session_seconds:int=8*3600) -> FastAPI:
 
     def session_payload(row):
         with closing(db.connect()) as con:
-            farms=con.execute('''SELECT f.id,f.name,m.role FROM memberships m
+            farms=con.execute('''SELECT f.id,f.name,COALESCE(p.role,m.role) AS role FROM memberships m
                                  JOIN farms f ON f.id=m.farm_id AND f.tenant_id=m.tenant_id
+                                 LEFT JOIN role_profiles p ON p.tenant_id=m.tenant_id AND p.farm_id=m.farm_id AND p.user_id=m.user_id
                                  WHERE m.user_id=? AND m.tenant_id=? AND m.active=1
                                  ORDER BY f.name,f.id''',(row['user_id'],row['tenant_id'])).fetchall()
         return {'user':{'id':row['user_id'],'username':row['username'],
                         'display_name':row['display_name'],'tenant_id':row['tenant_id']},
-                'farms':[dict(f) for f in farms], 'csrf_token':row['csrf_token'],
+                'farms':[{**dict(f),'permissions':sorted(PERMISSIONS[f['role']])} for f in farms], 'csrf_token':row['csrf_token'],
                 'expires_at':datetime.fromtimestamp(row['expires_at'],timezone.utc).isoformat()}
 
     @app.get('/health/live')
@@ -198,12 +199,29 @@ def create_app(db_path, *, clock=None, session_seconds:int=8*3600) -> FastAPI:
     def authorize(payload:Authorization,request:Request):
         row=authenticated(bearer_token(request))
         with closing(db.connect()) as con:
-            membership=con.execute('''SELECT role FROM memberships WHERE user_id=?
-                                     AND tenant_id=? AND farm_id=? AND active=1''',
+            membership=con.execute('''SELECT COALESCE(p.role,m.role) AS role FROM memberships m
+                                     LEFT JOIN role_profiles p ON p.tenant_id=m.tenant_id AND p.farm_id=m.farm_id AND p.user_id=m.user_id
+                                     WHERE m.user_id=? AND m.tenant_id=? AND m.farm_id=? AND m.active=1''',
                                      (row['user_id'],row['tenant_id'],payload.farm_id)).fetchone()
         if membership is None or payload.permission not in PERMISSIONS[membership['role']]:
             raise DomainError(403,'FORBIDDEN','لا تملك صلاحية هذه العملية في المزرعة.')
         return {'actor_id':row['user_id'],'tenant_id':row['tenant_id'],
                 'farm_id':payload.farm_id,'role':membership['role']}
 
+    @app.get('/v1/farms/{farm_id}/members/{user_id}')
+    def sharing_subject(farm_id:str,user_id:str,request:Request):
+        principal=authorize(Authorization(farm_id=farm_id,permission='sharing.manage'),request)
+        with closing(db.connect()) as con:
+            subject=con.execute('''SELECT u.id,COALESCE(p.role,m.role) AS role FROM users u
+                                  JOIN memberships m ON m.user_id=u.id AND m.tenant_id=u.tenant_id
+                                  LEFT JOIN role_profiles p ON p.tenant_id=m.tenant_id AND p.farm_id=m.farm_id AND p.user_id=m.user_id
+                                  WHERE u.id=? AND u.tenant_id=? AND m.farm_id=? AND m.active=1 AND u.disabled=0''',
+                                  (user_id,principal['tenant_id'],farm_id)).fetchone()
+        if subject is None:
+            raise DomainError(404,'MEMBER_NOT_FOUND','هذا الحساب غير متاح ضمن المزرعة.')
+        return dict(subject)
+
+    from services.access.oidc import install_oidc
+    install_oidc(app, db, oidc_settings, session_payload=session_payload,
+                 authenticated=authenticated, epoch=epoch, session_seconds=session_seconds)
     return app

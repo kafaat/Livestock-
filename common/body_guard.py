@@ -2,6 +2,7 @@
 from collections import deque
 import json
 import math
+import re
 
 from starlette.responses import JSONResponse
 
@@ -29,12 +30,17 @@ class JsonBodyGuard:
     async def __call__(self,scope,receive,send):
         if scope['type']!='http' or scope['method'] in {'GET','HEAD','OPTIONS'}:
             return await self.app(scope,receive,send)
+        # Only the bounded binary-evidence JSON contract needs the larger body.
+        # Its owning handler also enforces a decoded 2 MiB limit and media type.
+        attachment = bool(re.fullmatch(r'/(?:v1|api)/farms/[A-Za-z0-9._-]{1,128}/attachments',scope.get('path',''))
+                          or scope.get('path')=='/v1/livestock/attachments')
+        maximum = 3*1024*1024 if attachment else self.maximum
         messages=deque();chunks=[];size=0
         while True:
             message=await receive();messages.append(message)
             if message['type']=='http.disconnect':break
             body=message.get('body',b'');size+=len(body)
-            if size>self.maximum:
+            if size>maximum:
                 return await self.reject(scope,receive,send,413,'PAYLOAD_TOO_LARGE','الطلب أكبر من الحد المسموح.')
             chunks.append(body)
             if not message.get('more_body',False):break
@@ -52,6 +58,7 @@ class JsonBodyGuard:
 
     @staticmethod
     async def reject(scope,receive,send,status,code,message):
-        response=JSONResponse({'error':{'code':code,'message':message,'details':{}}},status_code=status,
+        response=JSONResponse({'error':{'code':code,'message':message,'details':{},
+                              'correlation_id':scope.get('state',{}).get('correlation_id')}},status_code=status,
                               headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
         return await response(scope,receive,send)

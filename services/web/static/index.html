@@ -37,6 +37,14 @@
           <p id="login-error" class="form-error" role="alert" hidden></p>
           <button id="login-submit" class="button primary wide" type="submit">الدخول إلى المزرعة</button>
         </form>
+        <details id="offline-access" class="offline-access"><summary>فتح نسخة محفوظة دون اتصال</summary>
+          <p class="caption">أنشئ النسخة مسبقًا بعد تسجيل الدخول. عبارة الفتح المحلية مستقلة عن كلمة مرور حسابك. تُعرض البيانات حسب آخر نسخة محفوظة.</p>
+          <form id="offline-unlock-form"><fieldset id="offline-unlock-fields"><legend class="sr-only">فتح النسخة المحلية</legend>
+            <div class="field"><label for="offline-username">اسم صاحب النسخة</label><input id="offline-username" autocomplete="username" autocapitalize="none" required></div>
+            <div class="field"><label for="offline-passphrase">عبارة الفتح المحلية</label><input id="offline-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="off" required></div>
+            <button class="button secondary wide" type="submit">فتح النسخة المحلية</button>
+          </fieldset><p id="offline-unlock-error" class="form-error" role="alert" hidden></p></form>
+        </details>
         <p class="caption">لا تملك حسابًا؟ اطلب بيانات الدخول من مدير المزرعة.</p>
       </div>
     </div>
@@ -46,7 +54,7 @@
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>سجل المزرعة<small>القطيع والأعلاف</small></span></div>
       <div class="farm-switch"><label for="farm-select">المزرعة الحالية</label><select id="farm-select" aria-describedby="farm-role"></select><span id="farm-role" class="role-badge"></span></div>
-      <div class="account"><span id="user-name"></span><button id="logout" class="button quiet" type="button">تسجيل الخروج</button></div>
+      <div class="account"><span id="user-name"></span><button id="open-vault" class="button quiet" type="button">النسخة المحلية</button><button id="logout" class="button quiet" type="button">تسجيل الخروج</button></div>
     </header>
     <div class="app-layout">
       <aside class="sidebar" aria-label="التنقل بين السجلات">
@@ -60,8 +68,9 @@
       </aside>
 
       <main id="workspace-main" tabindex="-1">
+        <div id="offline-mode-notice" class="notice notice-warning" hidden><p id="offline-mode-text"></p><button id="offline-connect" class="button secondary" type="button">تسجيل الدخول للمزامنة</button></div>
         <div id="app-notice" class="notice" role="status" hidden></div>
-        <div id="retired-notice" class="notice notice-warning" hidden><p>هناك طلبات من جلسة سابقة لم يصل تأكيدها. لا يمكن إعادة محاولتها بعد تغير الجلسة. تحقّق من سجلات المزرعة قبل إدخالها مجددًا.</p><button id="acknowledge-retired" class="button secondary" type="button">فهمت؛ إزالة التذكير</button></div>
+        <div id="retired-notice" class="notice notice-warning" hidden><p>توجد عمليات محفوظة لحسابك في مزارع أخرى. اختر المزرعة المعنية لمراجعتها؛ لا تُرسل تلقائيًا.</p></div>
         <section id="pending-requests" class="pending-requests" aria-labelledby="pending-title" hidden><h2 id="pending-title">طلبات تحتاج إلى تأكيد</h2><div id="pending-list"></div></section>
         <p id="mutation-progress" class="notice" role="status" hidden>جارٍ إرسال الطلب، انتظر تأكيد الحفظ…</p>
         <div id="no-farms" class="empty-state" hidden><h1>لا توجد مزرعة متاحة</h1><p>هذا الحساب غير مرتبط بمزرعة حاليًا. اطلب من المسؤول مراجعة صلاحياتك.</p></div>
@@ -100,7 +109,7 @@
     <div class="dialog-header"><div><span class="eyebrow">سجل جديد</span><h2 id="animal-dialog-title">إضافة حيوان</h2></div><button class="button quiet" type="button" data-close-dialog>إغلاق</button></div>
     <form id="animal-form">
       <fieldset data-form-fields><legend class="sr-only">بيانات الحيوان</legend><div class="form-grid">
-        <div class="field"><label for="animal-tag">وسم الحيوان <span class="required-mark">*</span></label><input id="animal-tag" name="tag" required dir="auto" autocomplete="off"></div>
+        <div class="field"><label for="animal-tag">وسم الحيوان <span class="optional">إن توفر</span></label><input id="animal-tag" name="tag" dir="auto" autocomplete="off"><p class="caption">يمكن تسجيل الحيوان دون وسم؛ يحتفظ بمعرّف ثابت وتُضاف الأوسمة لاحقًا.</p></div>
         <div class="field"><label for="animal-species">النوع <span class="required-mark">*</span></label><select id="animal-species" name="species" required><option value="cattle">أبقار</option><option value="sheep">أغنام</option><option value="goat">ماعز</option></select></div>
         <div class="field"><label for="animal-sex">الجنس <span class="required-mark">*</span></label><select id="animal-sex" name="sex" required><option value="unknown">غير معروف</option><option value="female">أنثى</option><option value="male">ذكر</option></select></div>
         <div class="field"><label for="animal-breed">السلالة <span class="optional">اختياري</span></label><input id="animal-breed" name="breed" dir="auto"></div>
@@ -121,7 +130,21 @@
       <p id="weight-precision" class="caption span-2">حتى 6 منازل عشرية للكيلوغرام أو 3 للغرام، دون فواصل آلاف.</p>
       <div class="field span-2"><label for="weight-observed">تاريخ القياس ووقته <span class="required-mark">*</span></label><input id="weight-observed" name="observed_at" type="datetime-local" step="1" required dir="ltr" aria-describedby="weight-timezone"><p id="weight-timezone" class="caption timezone-hint"></p><output class="timestamp-preview" data-timestamp-for="weight-observed" aria-live="polite"></output></div>
       <div class="field"><label for="weight-method">طريقة القياس <span class="required-mark">*</span></label><input id="weight-method" name="method" required placeholder="مثل: ميزان إلكتروني" dir="auto"></div><div class="field"><label for="weight-source">مصدر القياس <span class="required-mark">*</span></label><input id="weight-source" name="source" required placeholder="مثل: قياس مباشر" dir="auto"></div>
+      <div class="field"><label for="weight-basis">نوع دليل الوزن</label><select id="weight-basis" name="measurement_basis"><option value="unknown">غير موثق</option><option value="measured">قياس فعلي</option><option value="estimated">تقدير</option></select></div>
+      <div class="field"><label for="weight-purpose">غرض القياس</label><select id="weight-purpose" name="purpose"><option value="">غير مسجل</option><option value="routine">متابعة دورية</option><option value="weaning">الفطام</option><option value="sale">البيع</option><option value="other">غرض آخر</option></select></div>
+      <div class="field span-2"><label for="weight-calibration">مرجع معايرة الميزان <span class="optional">إن توفر</span></label><input id="weight-calibration" name="calibration_ref" maxlength="500" dir="auto"></div>
     </div></fieldset><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button primary" type="submit">حفظ الوزن</button><button class="button secondary" type="button" data-close-dialog>إلغاء</button></div></form>
+  </dialog>
+
+  <dialog id="vault-dialog" aria-labelledby="vault-title">
+    <div class="dialog-header"><h2 id="vault-title">نسخة مشفّرة للعمل دون اتصال</h2><button id="close-vault" class="button quiet" type="button">إغلاق</button></div>
+    <form id="vault-form"><fieldset id="vault-fields"><legend class="sr-only">حفظ النسخة المحلية</legend>
+      <p class="caption">تُحفظ السجلات التي فتحتها بهذا الحساب على هذا الجهاز. افتح الأقسام المطلوبة قبل انقطاع الاتصال. لا تُحفظ ملفات المرفقات أو بيانات الدخول. احفظ عبارة الفتح؛ لا يمكن استعادة النسخة من دونها.</p>
+      <div class="field"><label for="vault-action">الإجراء</label><select id="vault-action"><option value="setup">إنشاء نسخة لأول مرة</option><option value="unlock">فتح نسخة موجودة وتحديثها بالبيانات الحالية</option></select></div>
+      <div class="field"><label for="vault-passphrase">عبارة فتح محلية مستقلة</label><input id="vault-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></div>
+      <div class="field" id="vault-confirm-field"><label for="vault-confirm">تأكيد العبارة</label><input id="vault-confirm" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></div>
+      <div class="dialog-actions"><button class="button primary" type="submit">حفظ النسخة</button></div>
+    </fieldset><p id="vault-error" class="form-error" role="alert" hidden></p></form>
   </dialog>
 
   <dialog id="lot-dialog" aria-labelledby="lot-dialog-title">

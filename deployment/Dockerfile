@@ -1,10 +1,8 @@
-# The tag and registry digest have not been independently verified in this host.
-# A controlled release must resolve and approve an immutable digest before build.
-ARG PYTHON_BASE_IMAGE=python:3.12-slim-bookworm
+ARG PYTHON_BASE_IMAGE=python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 FROM ${PYTHON_BASE_IMAGE}
 
 ARG SERVICE
-RUN case "$SERVICE" in access|herd|operations|web) ;; *) echo "SERVICE must be access, herd, operations or web" >&2; exit 2 ;; esac
+RUN case "$SERVICE" in access|herd|operations|web|tracking|economics|adapter) ;; *) echo "Unknown service" >&2; exit 2 ;; esac
 
 ENV SERVICE=${SERVICE} \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -15,12 +13,16 @@ ENV SERVICE=${SERVICE} \
 
 WORKDIR /app
 COPY requirements.in requirements.lock ./
-RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements.lock
+COPY deployment/requirements-v6.lock ./deployment/requirements-v6.lock
+RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements.lock -r deployment/requirements-v6.lock
 
 COPY common ./common
 COPY services ./services
 COPY runtime.py cli.py ./
 COPY deployment/healthcheck.py ./deployment/healthcheck.py
+COPY deployment/postgres ./deployment/postgres
+COPY deployment/migrations ./deployment/migrations
+COPY tools ./tools
 
 # Docker initializes a new named volume from this owned directory, including its
 # UID/GID and mode. Existing incompatible volumes require an explicit migration.

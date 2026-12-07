@@ -3,6 +3,8 @@ from dataclasses import dataclass
 import httpx
 
 from common.api import DomainError
+from common.correlation import current_correlation
+from common.permissions import ROLE_PERMISSIONS
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,8 @@ class AccessClient:
 
     async def request(self, method: str, path: str, *, token=None, body=None):
         headers = {'Authorization': 'Bearer '+token} if token else {}
+        if current_correlation.get():
+            headers['X-Correlation-ID'] = current_correlation.get()
         try:
             async with httpx.AsyncClient(base_url=self.base_url, transport=self.transport,
                                         timeout=self.timeout, trust_env=False, follow_redirects=False) as client:
@@ -48,6 +52,6 @@ class AccessClient:
         fields = ('actor_id','tenant_id','farm_id','role')
         if any(not isinstance(data.get(k),str) or not data[k] for k in fields) or data['farm_id'] != farm_id:
             raise DomainError(503,'ACCESS_PROTOCOL_ERROR','تعذر مطابقة نطاق المزرعة.')
-        if data['role'] not in {'owner','manager','operator','viewer'}:
+        if data['role'] not in ROLE_PERMISSIONS:
             raise DomainError(503,'ACCESS_PROTOCOL_ERROR','تعذر مطابقة الدور.')
         return Principal(*(data[k] for k in fields))

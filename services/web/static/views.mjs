@@ -1,7 +1,7 @@
 import { $, element, amount, moment, birthText, speciesNames, sexNames, fact, table, resourceState, empty, button } from "./ui.mjs";
 
 const zero = value => /^0+(?:\.0+)?$/.test(String(value));
-const animalTag = (animals, id) => animals.find(animal => animal.id === id)?.tag || "حيوان غير متاح";
+const animalTag = (animals, id) => {const a=animals.find(animal=>animal.id===id);return a?(a.tag||`دون وسم · ${a.id}`):'حيوان غير متاح';};
 const lotName = (lots, id) => lots.find(lot => lot.id === id)?.name || "دفعة غير متاحة";
 
 /** Plain presentation data; missing legacy values are never reconstructed. */
@@ -32,6 +32,7 @@ function auditDetails(record) {
   const voided = record.state === "voided";
   details.open = voided;
   details.append(element("summary", "", voided ? "تفاصيل التسجيل والإبطال" : "تفاصيل التسجيل"));
+  if(record.id)details.append(element('p','caption',`معرّف السجل: ${record.id}`));
   for (const item of recordAuditFacts(record)) {
     const line = element("p");
     line.append(element("span", "small-label", `${item.label}: `));
@@ -66,7 +67,7 @@ export function renderAnimals(resource, { species, query, selectedId, onSelect, 
   $("#nav-herd-count").textContent = resource.status === "ready" ? String(resource.items.length) : "—";
   const target = $("#animal-list");
   if (!resourceState(target, resource, { emptyTitle: "لا توجد حيوانات مسجّلة", emptyCopy: "لم تُسجّل حيوانات في هذه المزرعة بعد. تظهر هنا هويتها وعمرها بعد حفظها.", retry: onRefresh })) return;
-  const matching = resource.items.filter(animal => (species === "all" || animal.species === species) && String(animal.tag).normalize("NFKC").toLocaleLowerCase().includes(query.normalize("NFKC").trim().toLocaleLowerCase()));
+  const matching = resource.items.filter(animal => (species === "all" || animal.species === species) && String(animal.tag||animal.id).normalize("NFKC").toLocaleLowerCase().includes(query.normalize("NFKC").trim().toLocaleLowerCase()));
   if (!matching.length) {
     target.append(empty("لا توجد نتائج مطابقة", "جرّب نوعًا آخر أو غيّر الوسم الذي تبحث عنه.", button("مسح عوامل التصفية", onReset)));
     return;
@@ -74,8 +75,8 @@ export function renderAnimals(resource, { species, query, selectedId, onSelect, 
   $("#animal-count").textContent = `عرض ${matching.length} من ${resource.items.length} حيوان`;
   target.append(table(["الوسم", "النوع", "الجنس", "معلومة العمر", "الملف"], matching.map(animal => {
     const open = button(selectedId === animal.id ? "الملف مفتوح" : "عرض الملف", () => onSelect(animal.id), "quiet small");
-    open.setAttribute("aria-label", `عرض ملف الحيوان ${animal.tag}`);
-    return [animal.tag, speciesNames[animal.species] || animal.species, sexNames[animal.sex] || "غير معروف", birthText(animal.birth), open];
+    open.setAttribute("aria-label", `عرض ملف الحيوان ${animal.tag||animal.id}`);
+    return [animal.tag||`دون وسم · ${animal.id}`, speciesNames[animal.species] || animal.species, sexNames[animal.sex] || "غير معروف", birthText(animal.birth), open];
   }), "قائمة حيوانات المزرعة"));
 }
 
@@ -83,12 +84,14 @@ export function renderProfile(animal, animals, weights, { onRefresh }) {
   const panel = $("#animal-profile");
   panel.hidden = !animal;
   if (!animal) return;
-  $("#profile-title").textContent = animal.tag;
+  $("#profile-title").textContent = animal.tag||'حيوان دون وسم';
   const age = element("span", "", birthText(animal.birth));
   if (animal.birth?.mode === "estimated") age.append(element("p", "caption", `مصدر التقدير: ${animal.birth.source}`));
   $("#profile-facts").replaceChildren(
     fact("النوع", speciesNames[animal.species] || animal.species), fact("الجنس", sexNames[animal.sex] || "غير معروف"),
     fact("السلالة", animal.breed || "غير مسجّلة"), fact("العمر", age),
+    fact('معرّف الحيوان الثابت',animal.id),fact('الحالة',({active:'نشط',dead:'نافق',sold:'مباع',transferred:'منقول'})[animal.status]||animal.status||'غير مسجّلة'),
+    fact('الغرض',({milk:'الحليب',meat:'اللحم',breeding:'التكاثر',fattening:'التسمين',mixed:'مختلط',replacement:'الإحلال',other:'غرض آخر'})[animal.purpose]||animal.purpose||'غير مسجّل'),
     fact("الأم", animal.dam_id ? animalTag(animals, animal.dam_id) : "غير مسجّلة"),
     fact("الأب", animal.sire_id ? animalTag(animals, animal.sire_id) : "غير مسجّل"),
     fact("وقت تسجيل الحيوان", moment(animal.recorded_at)), fact("معرّف المسجّل", animal.recorded_by ?? "غير متاح"), fact("إصدار السجل", animal.version),
@@ -165,7 +168,7 @@ export function renderPending(entries, { busy, onRetry, onCancel }) {
   const target = $("#pending-list"); target.replaceChildren();
   for (const { intent, state } of entries) {
     const card = element("article", "pending-card");
-    card.append(element("h3", "", intent.label), element("p", "", state === "sending" ? "جارٍ إعادة المحاولة بالبيانات الأصلية…" : "لم يصل تأكيد الحفظ. قد يكون الطلب قد حُفظ بالفعل. إعادة المحاولة ترسل البيانات الأصلية نفسها دون إنشاء طلب جديد."));
+    card.append(element("h3", "", intent.label), element("p", "", state === "sending" ? "الطلب قيد الإرسال أو تنتظر محاولته انتهاء المهلة. يُحفظ مفتاحه نفسه." : state==='ready'?'محفوظ على هذا الجهاز ولم يبدأ إرساله.':'لم يصل تأكيد الحفظ. قد يكون الطلب قد حُفظ بالفعل. إعادة المحاولة ترسل البيانات الأصلية نفسها دون إنشاء طلب جديد.'));
     const details = element("details"); details.append(element("summary", "", "مراجعة البيانات المرسلة"));
     const list = element("dl");
     for (const [label, value] of intent.summary) list.append(element("dt", "", label), element("dd", "", value));

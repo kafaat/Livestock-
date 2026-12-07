@@ -24,6 +24,36 @@
         "title": "Authorization",
         "type": "object"
       },
+      "Callback": {
+        "additionalProperties": false,
+        "properties": {
+          "browser_binding": {
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "Browser Binding",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 128,
+            "minLength": 20,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code",
+          "browser_binding"
+        ],
+        "title": "Callback",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -58,6 +88,12 @@
           "password"
         ],
         "title": "Login",
+        "type": "object"
+      },
+      "Start": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "Start",
         "type": "object"
       },
       "ValidationError": {
@@ -176,6 +212,52 @@
         "summary": "Authorize"
       }
     },
+    "/v1/farms/{farm_id}/members/{user_id}": {
+      "get": {
+        "operationId": "sharing_subject_v1_farms__farm_id__members__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sharing Subject"
+      }
+    },
     "/v1/login": {
       "post": {
         "operationId": "login_v1_login_post",
@@ -221,6 +303,94 @@
           }
         },
         "summary": "Logout"
+      }
+    },
+    "/v1/oidc/callback": {
+      "post": {
+        "operationId": "callback_v1_oidc_callback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Callback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Callback"
+      }
+    },
+    "/v1/oidc/config": {
+      "get": {
+        "operationId": "config_v1_oidc_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Config"
+      }
+    },
+    "/v1/oidc/start": {
+      "post": {
+        "operationId": "start_v1_oidc_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Start"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start"
       }
     },
     "/v1/session": {

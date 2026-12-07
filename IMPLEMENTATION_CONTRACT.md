@@ -1,169 +1,103 @@
-# v5 implementation contract — 7 December 2026
+# Livestock v6 implementation contract — 7 December 2026
 
-This is a new, independent implementation slice following the frozen v4 proposal.
-The immutable predecessor is ../recovered_v4/bundle. Never edit it.
+The accepted specification is under docs/spec (26 scope areas, 40 acceptance groups).
+This source extends verified v5; it does not copy SAHOOL, Navari or Rancher code.
+Current evidence boundaries are in docs/ACCEPTANCE_STATUS_v6.csv and the release report.
 
-## Scope and stack
+## Owners and runtime
 
-Tested runtime: Python 3.12 / FastAPI / Pydantic 2 / HTTPX; Python sqlite3 with a separate
-database per service for the local edition. No new framework dependency is
-needed. Each service runs independently under Uvicorn. A shared Dockerfile builds
-four service-specific images; deployment/compose.yaml wires them together.
-Native PostgreSQL/RLS, OIDC federation, device ingest, clinical decisions,
-and the Sahool connector remain separate acceptance gates. Do not claim them.
-No references/imports to Sahool or the upstream ERP applications.
+Business owners: herd/Core, operations/Supply, economics, tracking. Access and Web
+support them; sahool-adapter is optional. Standalone runs six independent HTTP
+processes. Each data owner has a separate SQLite file or restricted PostgreSQL
+database. The BFF owns no business database. Python 3.12/FastAPI/Pydantic/HTTPX
+and decimal strings remain the stack; explicit owner migrations precede PG startup.
 
-Services in this slice: access, herd, operations, web BFF. Native local accounts
-and opaque revocable sessions implement standalone login; OIDC remains an
-explicit adapter gap, not an implemented feature. Business services resolve the
-current principal and farm membership from access on every protected request.
-The BFF keeps the bearer token in an HttpOnly cookie and enforces CSRF on writes.
+Supply commits stock, immutable valuation, audit, idempotency and outbox together.
+Economics consumes authenticated committed facts into a deduplicated projection;
+it is not a second stock ledger. Relays use private producer keys, an explicitly
+provisioned farm registry, bounded attempts and signed acknowledgements. A lost
+acknowledgement stays pending and cannot create a second consumer effect.
 
-## Ownership
+## Authorization and replay
 
-Root owns common/, services/access/, services/web/app.py, deployment, integration
-tests, docs and packaging. Herd agent owns services/herd/ and tests/test_herd.py.
-Operations agent owns services/operations/ and tests/test_operations.py.
-Frontend agent owns services/web/static/ and tests/frontend/ only.
-Agents may read other files but must ask root before changing another owner's file.
+Every owning-service request obtains actor/tenant/farm/live role from Access.
+Request JSON cannot establish authority. A successful old key is reauthorized
+before replay. The same key with changed content conflicts. Optimistic resource
+versions protect writes. Queries, parent references, attachments and operations
+remain scope-bound. PostgreSQL business tables enforce FORCE RLS with restricted
+non-owner application roles; administration/migration credentials are separate.
 
-## Shared interface (root supplies common/)
+Roles in common/permissions.py: owner, manager, operator, viewer, veterinarian,
+nutritionist, storekeeper, accountant, collaborator. Clinical permissions are
+explicit. Medication reconciliation requires its Supply permission AND health.read.
+Collaborators use resource/time-bound grants, with can_locate independently.
 
-`from common.api import DomainError, install_errors, require_key, bearer_token`
-DomainError(status:int, code:str, message:str, details:dict|None=None).
-Errors: {"error":{"code":"...","message":"...","details":{...}}}.
-install_errors(app) also normalizes Pydantic request errors to this envelope.
-require_key(request) returns a validated Idempotency-Key header (8..128 safe ASCII).
-bearer_token(request) returns the bearer value, raises 401 if absent/malformed.
+Web enforces HttpOnly cookies, Origin/CSRF, typed bounded inputs and a finite route
+table. Captured operation actor/tenant headers must match the current cookie
+identity. Cross-tab account changes hide prior data. Durable intents are scoped
+to actor/tenant/farm and never store auth/CSRF/provider tokens or passwords.
 
-`from common.auth import Principal, AccessClient`
-Principal is an immutable dataclass with actor_id, tenant_id, farm_id, role.
-`await access.authorize(token, farm_id, permission) -> Principal`.
-Permissions: herd.read, herd.write, operations.read, operations.write.
-Roles: owner/manager can all, operator can all domain reads/writes,
-viewer domain reads only. Membership and session state checked on every call.
-Never accept tenant/actor from request JSON. Lists are always scoped by both
-tenant_id and farm_id from Principal, including parent and target lookups.
+## Routes, errors and receipt contracts
 
-`from common.db import Database, canonical_json, fingerprint, now_utc`
-Database(path) has .connect() -> sqlite3 connection (row_factory Row,
-foreign_keys on, busy_timeout), .initialize(sql:str), .transaction() context
-manager with BEGIN IMMEDIATE/commit/rollback. No shared domain database.
-canonical_json(value) returns stable JSON string; fingerprint(value) SHA256.
-now_utc() -> timezone-aware ISO8601 string.
+The public family is /v1/livestock/<suffix>?farm_id=<authorized-farm>.
+Compatibility /api/farms/<farm>/<suffix> and owners' /v1/farms/<farm>/... remain.
+services/web/contracts.py admits paths and query names. Mutations use
+Idempotency-Key or canonical flat operation_id; contradictory keys fail.
+Domain models reject extra fields. No route accepts an arbitrary proxy target.
 
-Every create request requires Idempotency-Key. Atomically save request hash,
-result and effect in one transaction. Replays same actor/farm/endpoint/key and
-same content return the original result, different content gives 409.
-Reauthorize before replay. Do not run current mutable preconditions before
-checking an already completed idempotency request. Never silently change payload.
-Use integer scaled values / Decimal strings for weights, stock and money.
-Every input model forbids extras. Explicit missing/null/zero distinctions.
-Responses use decimal strings. Audit original facts; no destructive event edits.
-No credentials, personal data or database files in source/evidence packages.
+Errors include error.code/message/details/correlation_id. A server failure after
+a mutation is uncertain, not proof of no write. The browser retains original
+body/key until a scoped receipt is confirmed. Entity, batch and delivery receipts
+have separate validation. Group snapshot mutation receipts contain farm_id.
 
-## Herd API
+The exporter builds seven actual OpenAPI schemas and the admitted read-query table.
+tools/export_ui_trace.py checks every declared page, route and query filter. This
+is source/interface evidence, not proof that all response/security metadata are
+expressible in OpenAPI or that all routes ran in a browser.
 
-create_app(db_path, access_client) -> FastAPI; may accept keyword-only clock.
-GET /health/live and /health/ready (own database schema readiness).
-GET /v1/farms/{farm_id}/animals -> {items:[Animal]}
-POST same -> Animal (201; replay 200).
-Input {tag, species:cattle|sheep|goat, sex:female|male|unknown, breed:null|string,
-birth:{mode:known,date:YYYY-MM-DD}|{mode:estimated,minimum_days:int,
-maximum_days:int,as_of:YYYY-MM-DD,source:string}|{mode:unknown},
-dam_id:null|uuid, sire_id:null|uuid}. tag trimmed/normalized and unique per farm;
-parents must exist in the same tenant/farm/species, with correct known sex;
-reject future birth and invalid age range. Do not fabricate unknown birth.
-Animal includes id, farm_id, all input fields, recorded_at, recorded_by, version.
-GET /v1/farms/{farm_id}/animals/{id} -> Animal (404 for another scope).
+## Domain invariants
 
-GET/POST /v1/farms/{farm_id}/animals/{id}/weights -> {items:[Weight]} / Weight.
-Input {quantity:decimal-string, unit:kg|g, observed_at:offset-ISO8601,
-method:string, source:string}. Individual only in v5. Positive finite quantity;
-timezone required; future/before-birth observations rejected. Store exact
-normalized quantity_kg string, original unit/quantity and actor/time; append-only.
-No implied group/sample weights or computed growth from invalid chronology.
+Animal UUID survives tag changes; absence/estimate/measurement remain distinct.
+Group membership and device assignment are temporal. Core owns animals/groups;
+Tracking owns dated device assignment (ADR 0001). Late telemetry uses its observed
+assignment and cannot replace a newer point. Current coverage and historical
+observations are distinct; unknown accuracy is not zero.
 
-Groups and group measurements are outside this first implementation unless
-root adds a separately agreed contract. UI must not imply they are implemented.
+Quantities/money use explicit decimal strings/units/source. Purchase and expense
+are separate. Stock chronology and valuation conservation are atomic. Backdated
+material movements need stock at their location at that time and must preserve
+later immutable postings. Adjustment direction cannot be inferred. Planned
+clinical activity cannot consume medication; shortages keep reconciliation pending.
 
-## Operations API
+Milk level/interval/unit/source/disposition are explicit. Plans do not prove
+execution. Human clinical decisions reference administration/policy/qualification.
+The product invents no diagnosis, dose, withdrawal duration or provider ACK.
+Physical device control stays closed pending a qualified vendor contract.
 
-create_app(db_path, access_client, herd_client) -> FastAPI.
-Root supplies `common.clients.HerdClient` with async
-`get_animal(token, farm_id, animal_id) -> dict` performing the real Herd API read.
-GET /health/live and /health/ready.
-GET/POST /v1/farms/{farm_id}/feed-lots -> {items:[FeedLot]} / FeedLot.
-Input {name, quantity:decimal-string, unit:kg|g, total_cost:decimal-string,
-currency:SAR|YER|USD|EUR|AED|QAR, received_at:offset-ISO8601}.
-Only these explicitly supported two-decimal currencies are accepted in v5.
-Other ISO exponents and FX conversion are not implemented; unsupported codes
-must be rejected rather than silently assigned a two-decimal monetary policy.
-Opening receipt creates quantity and acquisition cost, not consumption expense.
-FeedLot includes id, name, opening_quantity_kg, remaining_quantity_kg,
-total_cost, remaining_cost, currency, received_at, recorded_at, version.
+Economic summaries separate currency/invoice/cash/sale. Allocation uses a recorded
+policy/version/basis and exact minor units. Later cost corrections restate their
+originating expense period consistently with reversed revenue. Unknown-origin
+corrections are disclosed and suppress an unsupported contribution claim.
 
-GET/POST /v1/farms/{farm_id}/feed-issues -> {items:[FeedIssue]} / FeedIssue.
-Input {lot_id, animal_id, quantity:decimal-string, unit:kg|g,
-occurred_at:offset-ISO8601, note:null|string}.
-Validate the animal by HerdClient, and stock/lot scope under the transaction.
-Atomic stock decrement + issue + consumption cost + idempotency + outbox/audit.
-Consumed is not inferred; this records issue only. Positive exact quantities;
-no overdraft; reject predating receipt or animal birth; timestamp required.
-Issue includes id, animal_id, lot_id, quantity_kg, cost, currency, state,
-version, occurred_at, recorded_at, recorded_by, note.
+## Offline behavior
 
-POST /v1/farms/{farm_id}/feed-issues/{id}/void -> updated FeedIssue.
-Input {expected_version:int, reason:string}; own Idempotency-Key; authorize;
-reverse exact original quantity/cost atomically, create immutable reversal audit,
-change issue state/version. Wrong version or second distinct void ->409.
-The original issue remains queryable. No destructive deletes or silent drafts.
-GET /v1/farms/{farm_id}/cost-summary -> {by_currency:[{currency,
-acquisition_cost, feed_expense}], ...}. Do not add purchases and expense together.
+IndexedDB commits an intent before HTTP send. Explicit retry retains key/body;
+two tabs cannot lease the same live intent. Multiple unsent drafts can coexist.
+Authentication failures retain requests; a wrong-farm 2xx cannot complete one.
+Completed/abandoned rows scrub their former payload, label and summary.
 
-No clinical advice, ration optimization, milk, group feeding or FX conversion
-in this slice. Explicitly document these gaps instead of adding empty endpoints.
+The optional read vault encrypts admitted fetched JSON using AES-GCM with a local
+PBKDF2-derived key retained only in memory. Unlocking establishes an offline view,
+not a server session. Drafts remain unsent even if connectivity returns; a real
+login/current server authorization is required before replay. Current verified
+farms/permissions prune carried reads. Shared resources and SAHOOL context require
+live authority and are not served from the vault. CacheStorage holds the public
+shell only. Browser storage is not a server backup or a guarantee against deletion.
 
-## Access and BFF contract
+## Qualification boundaries
 
-Access create_app(db_path) and CLI bootstrap creates local tenant/farm/owner,
-password read from secret file, no default password. Additional synthetic
-accounts via test-only provisioning functions (not HTTP bypass).
-POST /v1/login {username,password} -> {access_token,csrf_token,expires_at,user}.
-GET /v1/session bearer -> {user,farms:[{id,name,role}],csrf_token,expires_at}.
-POST /v1/logout bearer ->204; POST /v1/authorize bearer {farm_id,permission}
--> principal. Sessions opaque, hashed at rest, expiring, revoked on logout;
-password hashes use a standard salted KDF. Authentication fails closed.
-
-BFF serves static same-origin / and /static/*.
-POST /api/login {username,password} -> session response (sets HttpOnly cookie;
-token never returned to browser JSON). GET /api/session -> session or401.
-POST /api/logout requires X-CSRF-Token ->204 (clears session).
-GET /api/farms/{farm_id}/animals and nested weights proxy Herd.
-GET/POST /api/farms/{farm_id}/feed-lots,feed-issues and nested /void proxy Ops.
-GET /api/farms/{farm_id}/cost-summary proxy Ops.
-All BFF mutations except login require X-CSRF-Token matching current session,
-Idempotency-Key for domain creates/void. Same-origin checked; no wildcard proxy.
-Response bodies/errors/statuses forwarded with bounded timeouts. No fake success.
-
-## Frontend
-
-Arabic RTL, accessible labels/errors/loading/empty states, responsive desktop/mobile.
-Login, farm selector, species-filtered animal list, create animal, individual
-profile weights, feed lot receipt, animal feed issue, explicit void with reason
-and version, currency-separated cost summary, logout.
-Use actual endpoints above. Credentials only submitted to login, no localStorage
-tokens. Keep pending mutation key/body on network uncertainty; no automatic replay
-with a new key. Disable concurrent submission; never insert invented success data.
-Dates use explicit offset timestamps; show local timezone to user.
-No UI for unimplemented clinical/device/group features; list them in development docs.
-
-## Verification
-
-Tests are Python unittest (pytest adapter can run them later). Use actual SQLite
-files and fresh app instances for persistence. In-process ASGI HTTPX transport
-is allowed, but must be labeled as such, never claimed as TCP/browser/Docker.
-Test negative input, cross-tenant/farm isolation, viewer denial, expired/revoked
-session, idempotency replay/conflict, exact decimals, rollback and concurrent issue.
-Frontend Node tests use pure modules without mocked browser acceptance claims.
-Root integration verifies the real service calls via ASGI transport as one flow.
+Actual SQLite, native non-root PostgreSQL/restricted roles, six-process HTTP and
+Chromium/IndexedDB/WebCrypto are tested. These do not replace Docker execution,
+real OIDC/SAHOOL provider acceptance, device qualification or species field pilots.
+The final report names exact source and execution receipts. No remote push, merge,
+production migration or Railway deployment is claimed.

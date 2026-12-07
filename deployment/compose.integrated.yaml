@@ -1,0 +1,17 @@
+services:
+  sahool-adapter:
+    environment:
+      SAHOOL_URL: ${SAHOOL_URL:?Set the configured adapter origin}
+      SAHOOL_MAP_FILE: /run/secrets/sahool_map
+      SAHOOL_TOKEN_FILE: /run/secrets/sahool_token
+    secrets:
+      - sahool_map
+      - sahool_token
+  web:
+    environment:
+      ADAPTER_URL: http://sahool-adapter:8006
+secrets:
+  sahool_map:
+    file: ${SAHOOL_MAP_FILE:?Set the private mapping file path}
+  sahool_token:
+    file: ${SAHOOL_TOKEN_FILE:?Set the private adapter token file path}

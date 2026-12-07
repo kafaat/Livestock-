@@ -21,6 +21,7 @@ from starlette.responses import JSONResponse
 from common.api import DomainError, bearer_token, install_errors, require_key
 from common.auth import AccessClient, Principal
 from common.clients import HerdClient
+from common.outbox import OUTBOX_SCHEMA, append_event as append_domain_event, install_outbox_routes
 from common.db import Database, canonical_json, fingerprint, now_utc
 
 
@@ -32,7 +33,7 @@ OFFSET_TIME = re.compile(
     r"(?:Z|[+-](?:0[0-9]|1[0-9]|2[0-3]):[0-5][0-9])\Z"
 )
 
-SCHEMA = """
+LEGACY_SCHEMA = """
 CREATE TABLE IF NOT EXISTS operations_schema (version INTEGER PRIMARY KEY);
 INSERT OR IGNORE INTO operations_schema(version) VALUES (1);
 CREATE TABLE IF NOT EXISTS feed_lots (
@@ -121,6 +122,17 @@ BEFORE UPDATE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit facts are immutab
 CREATE TRIGGER IF NOT EXISTS immutable_audit_delete
 BEFORE DELETE ON audit_events BEGIN SELECT RAISE(ABORT, 'audit facts are immutable'); END;
 """
+
+
+LINK_SCHEMA = """
+CREATE TABLE IF NOT EXISTS supply_event_links (
+ legacy_event_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, farm_id TEXT NOT NULL,
+ event_id TEXT NOT NULL UNIQUE REFERENCES domain_outbox(event_id)
+);
+"""
+from services.operations.supply_schema import SUPPLY_SCHEMA
+
+SCHEMA = LEGACY_SCHEMA + OUTBOX_SCHEMA + LINK_SCHEMA + SUPPLY_SCHEMA
 
 
 def scaled_decimal(value: str, places: int, *, positive: bool) -> int:
@@ -290,7 +302,7 @@ def save_result(con, principal, endpoint, key, request_hash, result, recorded_at
     )
 
 
-def append_event(con, principal, event_type, entity_id, recorded_at, payload):
+def append_event(con, principal, event_type, entity_id, recorded_at, payload, operation_id):
     event_id = str(uuid4())
     envelope = {
         "id": event_id, "type": event_type, "entity_id": entity_id,
@@ -310,6 +322,99 @@ def append_event(con, principal, event_type, entity_id, recorded_at, payload):
         (str(uuid4()), event_id, principal.tenant_id, principal.farm_id,
          event_type, entity_id, serialized, recorded_at),
     )
+
+
+    link_event(con, principal, event_id, event_type, entity_id, recorded_at, payload, operation_id)
+
+
+def link_event(con, principal, legacy_id, event_type, entity_id, recorded_at, payload, operation_id):
+    fact = payload.get("receipt") or payload.get("issue") or payload["record"]
+    occurred = (fact.get("voided_at") or fact.get("occurred_at") or fact.get("received_at") or recorded_at)
+    event = append_domain_event(con, principal, producer="supply-service", event_type=event_type,
+                                resource_id=entity_id, aggregate_version=fact.get("version",1),
+                                operation_id=operation_id, payload=payload, occurred_at=occurred,
+                                recorded_at=recorded_at)
+    con.execute("INSERT INTO supply_event_links VALUES (?,?,?,?)",
+                (legacy_id,principal.tenant_id,principal.farm_id,event["event_id"]))
+
+
+def backfill_legacy(con):
+    """Run explicitly in a maintenance transaction after applying the additive schema."""
+    rows = con.execute("SELECT a.* FROM audit_events a JOIN outbox o ON o.event_id=a.id "
+                       "LEFT JOIN supply_event_links l ON l.legacy_event_id=a.id "
+                       "WHERE l.legacy_event_id IS NULL ORDER BY a.rowid").fetchall()
+    for row in rows:
+        facts = json.loads(row["payload_json"])["facts"]
+        p = Principal(row["actor_id"],row["tenant_id"],row["farm_id"],"migration")
+        result = facts.get("receipt") or facts["issue"]
+        source = con.execute("SELECT request_key FROM idempotency WHERE tenant_id=? AND farm_id=? "
+                             "AND actor_id=? AND response_json=?",(*[p.tenant_id,p.farm_id,p.actor_id],
+                                                                   canonical_json(result))).fetchone()
+        operation = source["request_key"] if source else "legacy-"+row["id"]
+        link_event(con,p,row["id"],row["event_type"],row["entity_id"],row["recorded_at"],facts,operation)
+    return len(rows)
+
+
+def _objects(con):
+    return [tuple(row) for row in con.execute("SELECT name,type,tbl_name,sql FROM sqlite_master "
+                                              "WHERE name NOT LIKE 'sqlite_%' ORDER BY name")]
+
+
+def _verify_sqlite(con, schema):
+    with closing(sqlite3.connect(":memory:")) as reference:
+        reference.executescript(schema)
+        if _objects(con) != _objects(reference):
+            raise ValueError("Supply migration requires an exact source schema.")
+
+
+def initialize(db):
+    if db.backend=="postgres":
+        db.require_schema(SCHEMA)
+        return
+    with closing(db.connect()) as con:
+        objects = _objects(con)
+        if objects:
+            if "domain_outbox" not in {row[0] for row in objects}:
+                raise ValueError("Existing Supply database requires explicit migration.")
+            _verify_sqlite(con,SCHEMA)
+            return
+    db.initialize(SCHEMA)
+
+
+def migrate_v5(path):
+    """Explicit, transactionally checked upgrade of a v5 SQLite Supply database."""
+    from pathlib import Path
+    if not Path(path).is_file():
+        raise ValueError("Supply migration requires an existing SQLite file.")
+    db = Database(path)
+    with closing(db.connect()) as con:
+        con.execute("BEGIN EXCLUSIVE")
+        try:
+            if "domain_outbox" in {row[0] for row in _objects(con)}:
+                _verify_sqlite(con,SCHEMA)
+            else:
+                _verify_sqlite(con,LEGACY_SCHEMA)
+                if [row[0] for row in con.execute("SELECT version FROM operations_schema")]!=[1]:
+                    raise ValueError("Unsupported Supply migration version.")
+                for row in con.execute("SELECT a.payload_json AS audit,o.payload_json AS outbox FROM audit_events a "
+                                       "LEFT JOIN outbox o ON o.event_id=a.id AND o.tenant_id=a.tenant_id "
+                                       "AND o.farm_id=a.farm_id"):
+                    if row["audit"]!=row["outbox"]:
+                        raise ValueError("Supply audit and outbox evidence differ.")
+                statement = ""
+                for line in (OUTBOX_SCHEMA+LINK_SCHEMA+SUPPLY_SCHEMA).splitlines(keepends=True):
+                    statement += line
+                    if sqlite3.complete_statement(statement):
+                        con.execute(statement)
+                        statement = ""
+                _verify_sqlite(con,SCHEMA)
+            backfill_legacy(con)
+            if con.execute("PRAGMA foreign_key_check").fetchone() or con.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
+                raise ValueError("Supply migration integrity check failed.")
+            con.commit()
+        except BaseException:
+            con.rollback()
+            raise
 
 
 def earliest_birth(animal: dict) -> date | None:
@@ -333,7 +438,7 @@ def earliest_birth(animal: dict) -> date | None:
 def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
                clock: Callable | None = None, failure_hook: Callable[[str], None] | None = None) -> FastAPI:
     db = Database(db_path)
-    db.initialize(SCHEMA)
+    initialize(db)
     app = FastAPI(title="Livestock v5 Operations", version="5.0.0")
     install_errors(app)
     app.state.db = db
@@ -380,7 +485,7 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
     @app.get("/v1/farms/{farm_id}/feed-lots")
     async def list_lots(farm_id: str, request: Request):
         _, principal = await authorize(request, farm_id, "operations.read")
-        with closing(db.connect()) as con:
+        with closing(db.connect(principal=principal)) as con:
             rows = con.execute("SELECT * FROM feed_lots WHERE tenant_id=? AND farm_id=? "
                                "ORDER BY recorded_at,id", scope(principal)).fetchall()
         return {"items": [lot_result(row) for row in rows]}
@@ -391,7 +496,7 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
         key, endpoint = require_key(request), "feed-lots.create"
         payload = body.model_dump()
         request_hash = fingerprint(payload)
-        with db.transaction() as con:
+        with db.transaction(principal=principal) as con:
             previous = replay(con, principal, endpoint, key, request_hash)
             if previous is not None:
                 return JSONResponse(previous, status_code=200)
@@ -414,7 +519,7 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
             result = lot_result(con.execute("SELECT * FROM feed_lots WHERE id=? AND tenant_id=? AND farm_id=?",
                                             (lot_id, *scope(principal))).fetchone())
             append_event(con, principal, "feed_lot.received", lot_id, recorded_at,
-                         {"input": payload, "receipt": result})
+                         {"input": payload, "receipt": result},key)
             save_result(con, principal, endpoint, key, request_hash, result, recorded_at)
             fail("feed_lot.before_commit")
         return JSONResponse(result, status_code=201)
@@ -422,7 +527,7 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
     @app.get("/v1/farms/{farm_id}/feed-issues")
     async def list_issues(farm_id: str, request: Request):
         _, principal = await authorize(request, farm_id, "operations.read")
-        with closing(db.connect()) as con:
+        with closing(db.connect(principal=principal)) as con:
             rows = con.execute("SELECT * FROM feed_issues WHERE tenant_id=? AND farm_id=? "
                                "ORDER BY recorded_at,id", scope(principal)).fetchall()
         return {"items": [issue_result(row) for row in rows]}
@@ -435,14 +540,14 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
         request_hash = fingerprint(payload)
         # A completed request is replayed before the mutable animal/stock checks.
         # Recheck under the write lock to handle concurrent identical requests.
-        with closing(db.connect()) as con:
+        with closing(db.connect(principal=principal)) as con:
             previous = replay(con, principal, endpoint, key, request_hash)
         if previous is not None:
             return JSONResponse(previous, status_code=200)
         animal = await herd_client.get_animal(token, principal.farm_id, body.animal_id)
         if not isinstance(animal, dict) or animal.get("id") != body.animal_id or animal.get("farm_id") != principal.farm_id:
             raise DomainError(503, "HERD_PROTOCOL_ERROR", "تعذر مطابقة هوية الحيوان.")
-        with db.transaction() as con:
+        with db.transaction(principal=principal) as con:
             previous = replay(con, principal, endpoint, key, request_hash)
             if previous is not None:
                 return JSONResponse(previous, status_code=200)
@@ -485,7 +590,7 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
             result = issue_result(con.execute("SELECT * FROM feed_issues WHERE id=? AND tenant_id=? AND farm_id=?",
                                               (issue_id, *scope(principal))).fetchone())
             append_event(con, principal, "feed_issue.recorded", issue_id, recorded_at,
-                         {"input": payload, "issue": result})
+                         {"input": payload, "issue": result},key)
             save_result(con, principal, endpoint, key, request_hash, result, recorded_at)
             fail("feed_issue.before_commit")
         return JSONResponse(result, status_code=201)
@@ -496,7 +601,7 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
         key, endpoint = require_key(request), f"feed-issues.{issue_id}.void"
         payload = body.model_dump()
         request_hash = fingerprint(payload)
-        with db.transaction() as con:
+        with db.transaction(principal=principal) as con:
             previous = replay(con, principal, endpoint, key, request_hash)
             if previous is not None:
                 return JSONResponse(previous, status_code=200)
@@ -513,12 +618,15 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
                               (issue["lot_id"], *scope(principal))).fetchone()
             if lot is None:
                 raise DomainError(409, "LOT_INTEGRITY_ERROR", "تعذر مطابقة دفعة العلف الأصلية.")
+            returned,returned_cost = returned_totals(con,principal,issue_id)
+            restore_qty = issue["quantity_mg"]-returned
+            restore_cost = issue["cost_minor"]-returned_cost
             recorded_at = current_time().isoformat()
             con.execute(
                 "UPDATE feed_lots SET remaining_quantity_mg=remaining_quantity_mg+?, "
                 "remaining_cost_minor=remaining_cost_minor+?,version=version+1 "
                 "WHERE id=? AND tenant_id=? AND farm_id=?",
-                (issue["quantity_mg"], issue["cost_minor"], issue["lot_id"], *scope(principal)),
+                (restore_qty, restore_cost, issue["lot_id"], *scope(principal)),
             )
             con.execute(
                 "UPDATE feed_issues SET state='voided',version=version+1,"
@@ -529,9 +637,9 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
                                               (issue_id, *scope(principal))).fetchone())
             append_event(con, principal, "feed_issue.voided", issue_id, recorded_at,
                          {"input": payload, "original_issue": issue_result(issue),
-                          "restored_quantity_kg": quantity_text(issue["quantity_mg"]),
-                          "restored_cost": money_text(issue["cost_minor"]),
-                          "currency": issue["currency"], "issue": result})
+                          "restored_quantity_kg": quantity_text(restore_qty),
+                          "restored_cost": money_text(restore_cost),
+                          "currency": issue["currency"], "issue": result},key)
             save_result(con, principal, endpoint, key, request_hash, result, recorded_at)
             fail("feed_issue_void.before_commit")
         return JSONResponse(result, status_code=200)
@@ -541,23 +649,32 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
         _, principal = await authorize(request, farm_id, "operations.read")
         # One read transaction supplies a coherent receipt/issue snapshot.
         # Python integer aggregation avoids SQLite SUM overflow across many lots.
-        with closing(db.connect()) as con:
-            con.execute("BEGIN")
+        with db.transaction(principal=principal) as con:
             lots = con.execute("SELECT currency,total_cost_minor FROM feed_lots "
                                "WHERE tenant_id=? AND farm_id=?", scope(principal)).fetchall()
             issues = con.execute("SELECT currency,cost_minor FROM feed_issues "
                                  "WHERE tenant_id=? AND farm_id=? AND state='active'",
                                  scope(principal)).fetchall()
-            con.commit()
+            movements = con.execute(
+                "SELECT m.currency,m.cost_delta_minor FROM supply_movements m LEFT JOIN feed_issues i "
+                "ON m.issue_id=i.id AND m.tenant_id=i.tenant_id AND m.farm_id=i.farm_id "
+                "WHERE m.tenant_id=? AND m.farm_id=? AND (m.issue_id IS NULL OR i.state='active')",
+                scope(principal)).fetchall()
         totals = {}
         for row in lots:
             totals.setdefault(row["currency"], [0, 0])[0] += row["total_cost_minor"]
         for row in issues:
             totals.setdefault(row["currency"], [0, 0])[1] += row["cost_minor"]
+        for row in movements:
+            totals[row["currency"]][1] -= row["cost_delta_minor"]
         return {"by_currency": [
             {"currency": currency, "acquisition_cost": money_text(values[0]),
              "feed_expense": money_text(values[1])}
             for currency, values in sorted(totals.items())
         ]}
 
+    from services.operations.supply import install, public_outbox_item, returned_totals
+    install(app, db, authorize, herd_client, current_time)
+    install_outbox_routes(app,db,access_client,producer="supply-service",permission="operations.write",
+                          public_view=public_outbox_item)
     return app

@@ -1,4 +1,12 @@
-# Herd service — local v5 slice
+# Livestock Core service
+
+The v6 application owns animal identity and its history, counted groups and measured membership, weight and growth, reproduction, clinical records and human withdrawal reviews, milk, grazing, housing, water, tasks, private media and revocable resource grants. The service keeps its legacy Herd URLs. Current contracts and examples are in [the Core API guide](../../docs/CORE_v6_AR.md). The [device assignment decision](../../docs/adr/0001-device-assignment-ownership.md) records the current boundary with Tracking.
+
+Run the service-specific suite with `python -m unittest -v tests.test_core_v6 tests.test_herd`. The current factory takes an owned database target, Access client and optional `clock` and `attachment_dir`. SQLite v1 files require explicit migration before startup. PostgreSQL uses the declared owner migration and restricted request role.
+
+## Archived v5 slice
+
+The following baseline describes the scope delivered at commit `5e2df3b`. Its verification and limits refer to that version.
 
 This service records individual cattle, sheep and goat identities and their
 individual weight observations. `create_app(db_path, access_client, *, clock)`

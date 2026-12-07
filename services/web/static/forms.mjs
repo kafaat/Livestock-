@@ -66,8 +66,8 @@ export class Forms {
 
   parents() {
     const species = $("#animal-species").value;
-    selectOptions($("#animal-dam"), this.animals.filter(animal => animal.species === species && animal.sex === "female"), "الأم غير مسجّلة", animal => animal.tag);
-    selectOptions($("#animal-sire"), this.animals.filter(animal => animal.species === species && animal.sex === "male"), "الأب غير مسجّل", animal => animal.tag);
+    selectOptions($("#animal-dam"), this.animals.filter(animal => animal.species === species && animal.sex === "female"), "الأم غير مسجّلة", animal => animal.tag||animal.id);
+    selectOptions($("#animal-sire"), this.animals.filter(animal => animal.species === species && animal.sex === "male"), "الأب غير مسجّل", animal => animal.tag||animal.id);
   }
 
   timestamp(input) {
@@ -84,10 +84,10 @@ export class Forms {
     form.reset(); this.clearError(kind);
     this.contexts.set(kind, Object.freeze({ ...context }));
     if (kind === "animal") { this.animals = animals; this.parents(); this.birthFields(); }
-    if (kind === "weight") $("#weight-target").textContent = `الحيوان: ${animal.tag}`;
+    if (kind === "weight") $("#weight-target").textContent = `الحيوان: ${animal.tag||animal.id}`;
     if (kind === "issue") {
       selectOptions($("#issue-lot"), lots.filter(lot => !/^0+(?:\.0+)?$/.test(lot.remaining_quantity_kg)), "اختر دفعة العلف", lot => `${lot.name} — المتبقي ${formatDecimal(lot.remaining_quantity_kg)} كغ · ${lot.currency}`);
-      selectOptions($("#issue-animal"), animals, "اختر الحيوان", entry => `${entry.tag} · ${speciesNames[entry.species]}`);
+      selectOptions($("#issue-animal"), animals, "اختر الحيوان", entry => `${entry.tag||entry.id} · ${speciesNames[entry.species]}`);
       if (lotId) $("#issue-lot").value = lotId;
     }
     if (kind === "void") {

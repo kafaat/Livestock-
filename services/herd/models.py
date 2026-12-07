@@ -102,7 +102,7 @@ Birth = Annotated[KnownBirth | EstimatedBirth | UnknownBirth, Field(discriminato
 
 
 class AnimalCreate(StrictInput):
-    tag: str = Field(min_length=1, max_length=100)
+    tag: str | None = Field(default=None, min_length=1, max_length=100)
     species: Literal["cattle", "sheep", "goat"]
     sex: Literal["female", "male", "unknown"]
     breed: str | None = Field(min_length=1, max_length=160)
@@ -112,7 +112,9 @@ class AnimalCreate(StrictInput):
 
     @field_validator("tag")
     @classmethod
-    def normalized_tag(cls, value: str) -> str:
+    def normalized_tag(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         normalized = unicodedata.normalize("NFKC", value).strip()
         nonblank(normalized)
         if len(normalized) > 100:
@@ -136,6 +138,15 @@ class AnimalCreate(StrictInput):
 
 
 class WeightCreate(StrictInput):
+    measurement_basis: Literal["measured","estimated","unknown"] = "unknown"
+    purpose: Literal["routine","weaning","sale","other"] | None = None
+    calibration_ref: str | None = Field(default=None,min_length=1,max_length=500)
+
+    @field_validator("calibration_ref")
+    @classmethod
+    def calibration_text(cls,value):
+        return nonblank(value) if value is not None else None
+
     quantity: str = Field(min_length=1, max_length=128)
     unit: Literal["kg", "g"]
     observed_at: str = Field(min_length=17, max_length=40)

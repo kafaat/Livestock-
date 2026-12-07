@@ -1,0 +1,296 @@
+/** Arabic structured domain forms and evidence readers, backed by admitted BFF routes. */
+import {coreActions,coreCollections} from './core-catalog.mjs';
+import {operationActions,operationCollections} from './operations-catalog.mjs';
+import {element,button,table,empty,speciesNames} from './ui.mjs';
+import {InputError,asciiDigits,calendarDate,localDateTimeToOffset} from './serialization.mjs';
+import {friendlyError} from './api.mjs';
+
+export const domainPages={groups:'المجموعات والجرد',records:'الحياة والصحة',milk:'الحليب والجودة',nutrition:'التغذية والمخزون',grazing:'المراعي والعمل',tracking:'الرصد والمواقع',finance:'المال والتغطية',evidence:'الأدلة والمرفقات',sync:'تسليم الأحداث',sharing:'المشاركة المحددة'};
+export const actions=[...coreActions,...operationActions];
+export const collections=[...coreCollections,...operationCollections];
+const allowed=(item,ctx)=>ctx.can(item.permission)&&(item.permissions||[]).every(permission=>ctx.can(permission));
+const labels={id:'معرّف السجل',animal_id:'الحيوان',farm_id:'المزرعة',version:'الإصدار',recorded_at:'وقت التسجيل',recorded_by:'المسجل',
+  occurred_at:'وقت الواقعة',observed_at:'وقت الرصد',effective_at:'وقت السريان',source:'المصدر',source_reference:'مرجع المصدر',
+  status:'الحالة',state:'الحالة',items:'السجلات',coverage:'تغطية المصادر',reason:'السبب',receipt:'إيصال التسليم',
+  acknowledged_at:'وقت تأكيد التسليم',last_failure:'آخر تعذر',attempts:'محاولات التسليم',envelope:'الحدث المحفوظ',
+  species:'النوع',activity:'النشاط',currently_assigned:'الحيوانات المخصصة حاليًا',located_animals:'لها موقع ضمن المخصصة حاليًا',
+  historically_located_animals:'الحيوانات التي لها رصد تاريخي',recently_located_animals:'رصد حديث ضمن المخصصة',farm_total:'إجمالي المزرعة',
+  complete:'اكتمال التغطية',latitude:'خط العرض',longitude:'خط الطول',accuracy_m:'دقة الموقع بالأمتار',age_seconds:'عمر الرصد بالثواني',
+  stale_after_seconds:'حد تقادم الرصد بالثواني',as_of:'وقت الاستعلام',motion_state:'حالة الحركة',control_qualified:'مؤهل للتحكم الفعلي',
+  clinical_diagnosis:'التشخيص السريري',latest_review:'آخر مراجعة',source_sequence:'تسلسل المصدر',event_type:'نوع الواقعة',
+  counted_headcount:'الرؤوس غير المعرّفة المعدودة',identified_headcount:'الأفراد المعرّفون',total_headcount:'إجمالي الرؤوس',
+  amount:'المبلغ',currency:'العملة',cash_collected:'المحصّل نقدًا',invoiced:'المفوتر',sales:'المبيعات المسجلة',
+  acquisition_cost:'تكلفة الشراء',feed_expense:'مصروف العلف',by_currency:'حسب العملة',by_species_activity:'حسب النوع والنشاط',
+  source_generated_at:'وقت إنشاء حزمة المصدر',fetched_at:'وقت القراءة من المصدر',stale:'نسخة قديمة',context:'السياق',
+  produced:'منتج',excluded:'مستبعد',calf_internal:'استخدام داخلي',disposition:'التصرف المسجل',unit:'الوحدة',quantity:'الكمية',
+  sha256:'بصمة الملف',size_bytes:'حجم الملف بالبايت',media_type:'نوع الملف',resource_type:'نوع السجل',resource_id:'معرّف السجل المرتبط'};
+const values={goat:'ماعز',sheep:'أغنام',cattle:'أبقار',unknown:'غير معلوم',recent:'حديث',stale:'متقادم',
+  awaiting_review:'بانتظار المراجعة',reviewed:'تمت المراجعة',operator_import:'إدخال يدوي موثّق',
+  operator_declared_observation_only:'نطاق رصد مسجّل فقط',current_response:'استجابة من المصدر',cached_stale:'نسخة محفوظة قديمة',
+  unavailable:'غير متاح',unconfigured:'الربط غير مفعّل',incomplete:'غير مكتمل',complete:'مكتمل',
+  active:'فعّال',voided:'مبطل',produced:'منتج',sold:'مباع',excluded:'مستبعد',calf_internal:'استخدام داخلي',delivered:'مسلّم'};
+function collectLabels(fields){for(const f of fields||[]){if(!f.name.startsWith('$'))labels[f.name]??=f.label;collectLabels(f.fields);}}
+actions.forEach(a=>collectLabels(a.fields));
+
+export function scalarValue(def,value){
+  if(def.kind==='boolean')return Boolean(value);
+  const text=String(value??'').trim();
+  if(!text){if(def.required)throw new InputError(def.name,`أدخل ${def.label}.`);return def.nullable?null:undefined;}
+  if(def.kind==='integer'){
+    const raw=asciiDigits(text);if(!/^\d+$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw new InputError(def.name,`أدخل عددًا صحيحًا صالحًا في ${def.label}.`);
+    return Number(raw);
+  }
+  if(def.kind==='decimal'){
+    const raw=asciiDigits(text);if(raw.length>128||!/^[-+]?\d+(?:\.\d+)?$/.test(raw))throw new InputError(def.name,`أدخل قيمة عشرية دقيقة في ${def.label} دون أسس أو فواصل آلاف.`);
+    const negative=raw.startsWith('-');const [whole,fraction]=raw.replace(/^[-+]/,'').split('.');
+    return (negative?'-':'')+whole.replace(/^0+(?=\d)/,'')+(fraction===undefined?'':'.'+fraction);
+  }
+  if(def.kind==='datetime')return localDateTimeToOffset(text,def.name);
+  if(def.kind==='date')return calendarDate(text,def.name);
+  if(def.kind==='select'&&!def.options.some(([option])=>String(option)===text))throw new InputError(def.name,'اختر قيمة من القائمة.');
+  if(text.length>(def.maxLength||2000))throw new InputError(def.name,`${def.label} أطول من الحد المسموح.`);
+  return text;
+}
+
+function fillFields(target,defs,context,prefix='domain'){
+  const controls=[];
+  for(const [index,def] of defs.entries()){
+    const id=`${prefix}-${index}-${def.name.replace(/[^\w-]/g,'')}`;
+    const wrapper=element(def.kind==='object'||def.kind==='array'?'fieldset':'div','field');
+    const label=element(def.kind==='object'||def.kind==='array'?'legend':'label','',`${def.label}${def.required?' *':''}`);
+    if(label.tagName==='LABEL')label.htmlFor=id;
+    wrapper.append(label);target.append(wrapper);
+    if(def.help)wrapper.append(element('p','caption',def.help));
+    if(def.kind==='object'){
+      let enabled=null;
+      if(!def.required){enabled=element('input');enabled.type='checkbox';enabled.id=id;const toggle=element('label','check-label','إدخال هذه البيانات');toggle.prepend(enabled);wrapper.append(toggle);}
+      const box=element('div','form-grid');wrapper.append(box);
+      const children=fillFields(box,def.fields||[],context,id);
+      if(enabled){box.hidden=true;enabled.addEventListener('change',()=>{box.hidden=!enabled.checked;box.querySelectorAll('input,select,textarea').forEach(node=>{node.disabled=!enabled.checked;});});box.querySelectorAll('input,select,textarea').forEach(node=>{node.disabled=true;});}
+      controls.push({def,read:async()=>enabled&&!enabled.checked?(def.nullable?null:undefined):readFields(children)});
+      continue;
+    }
+    if(def.kind==='array'){
+      const rows=[];const box=element('div','repeat-rows');wrapper.append(box);
+      function add(){
+        if(rows.length>=100)return;
+        const row=element('div','repeat-row');const children=fillFields(row,def.fields||[],context,`${id}-${crypto.randomUUID()}`);
+        const record={row,children};rows.push(record);
+        row.append(button('إزالة هذا السطر',()=>{rows.splice(rows.indexOf(record),1);row.remove();},'quiet small'));
+        box.append(row);
+      }
+      wrapper.append(button('إضافة سطر',add,'secondary small'));if(def.required)add();
+      controls.push({def,read:async()=>{if(def.required&&!rows.length)throw new InputError(def.name,`أضف سجلًا في ${def.label}.`);return Promise.all(rows.map(row=>readFields(row.children)));}});
+      continue;
+    }
+    let control;
+    if(['group','animal'].includes(def.kind)){
+      control=element('input');control.type='text';control.setAttribute('list',`${id}-choices`);control.autocomplete='off';
+      const suggestions=element('datalist');suggestions.id=`${id}-choices`;
+      for(const record of (def.kind==='group'?context.groups:context.animals)||[]){const option=element('option');option.value=record.id;option.label=`${record.name||record.tag||record.id} · ${speciesNames[record.species]||record.species}`;suggestions.append(option);}
+      wrapper.append(suggestions,element('p','caption','اختر من المقترحات أو أدخل المعرّف الثابت من السجل. يتحقق الخادم من المزرعة والصلاحية عند الإرسال.'));
+    }else if(['select','multiselect'].includes(def.kind)){
+      control=element('select');control.multiple=def.kind==='multiselect';
+      if(!control.multiple){const blank=element('option','','اختر…');blank.value='';control.append(blank);}
+      const choices=def.kind==='animal'?context.animals.map(a=>[a.id,`${a.tag||a.id} · ${speciesNames[a.species]||a.species}`]):
+        def.kind==='group'?context.groups.map(g=>[g.id,`${g.name} · ${speciesNames[g.species]||g.species}`]):def.options;
+      for(const [value,title] of choices||[]){const node=element('option','',title);node.value=String(value);control.append(node);}
+    }else{
+      control=element('input');
+      control.type=({datetime:'datetime-local',date:'date',file:'file',boolean:'checkbox'})[def.kind]||'text';
+      if(def.kind==='datetime')control.step='1';
+      if(def.kind==='decimal'||def.kind==='integer'){control.inputMode='decimal';control.dir='ltr';}
+      if(def.kind==='file')control.accept='text/plain,image/png,image/jpeg,audio/wav,audio/x-wav';
+    }
+    control.id=id;control.name=def.name;control.required=Boolean(def.required)&&def.kind!=='boolean';control.dataset.field=def.name;
+    wrapper.append(control);
+    controls.push({def,read:async()=>{
+      if(def.kind==='file'){
+        const file=control.files[0];if(!file){if(def.required)throw new InputError(def.name,'اختر ملف الدليل.');return undefined;}
+        if(file.size>2*1024*1024)throw new InputError(def.name,'حجم الدليل يتجاوز ٢ ميبيبايت.');
+        const bytes=new Uint8Array(await file.arrayBuffer());let binary='';
+        for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+        const media=file.type==='audio/x-wav'?'audio/wav':file.type;
+        if(!['text/plain','image/png','image/jpeg','audio/wav'].includes(media))throw new InputError(def.name,'نوع الملف غير مدعوم.');
+        return {content_base64:btoa(binary),media_type:media};
+      }
+      if(def.kind==='multiselect'){
+        const selected=[...control.selectedOptions].map(x=>x.value);
+        if(def.required&&!selected.length)throw new InputError(def.name,`اختر ${def.label}.`);return selected;
+      }
+      return scalarValue(def,def.kind==='boolean'?control.checked:control.value);
+    }});
+  }
+  return controls;
+}
+
+async function readFields(controls){
+  const result={};for(const {def,read} of controls){const value=await read();if(value!==undefined)result[def.name]=value;}return result;
+}
+
+export function bindPath(pattern,fields){
+  return pattern.replace(/\{(\$[a-z_]+)\}/g,(_,name)=>{
+    if(!fields[name]||!/^[-A-Za-z0-9._]+$/.test(fields[name]))throw new InputError(name,'اختر معرّفًا صالحًا للسجل.');
+    return encodeURIComponent(fields[name]);
+  });
+}
+
+function evidence(value,depth=0){
+  if(value===null||value===undefined)return element('span','muted','غير معلوم / غير مسجّل');
+  if(typeof value==='boolean')return element('span','',value?'نعم':'لا');
+  if(typeof value!=='object')return element('span','',values[value]??String(value));
+  if(depth>7)return element('span','muted','سجل مركّب؛ راجع المصدر.');
+  if(Array.isArray(value)){
+    const list=element('div','evidence-array');
+    if(!value.length)list.append(element('span','muted','لا توجد سجلات في هذه القراءة.'));
+    for(const entry of value){const card=element('div','evidence-entry');card.append(evidence(entry,depth+1));list.append(card);}return list;
+  }
+  const list=element('dl','evidence-fields');
+  for(const [key,item] of Object.entries(value)){
+    const data=element('dd');data.append(evidence(item,depth+1));
+    list.append(element('dt','',labels[key]||key.replaceAll('_',' ')),data);
+  }
+  return list;
+}
+
+function coordinateMap(items){
+  const points=items.filter(x=>x.latitude!==null&&x.longitude!==null&&Number.isFinite(Number(x.latitude))&&Number.isFinite(Number(x.longitude)));
+  if(!points.length)return empty('لا توجد مواقع مرصودة','إسناد جهاز دون قياس موقع يبقى غير معلوم.');
+  const box=element('div','coordinate-map');box.append(element('p','caption','مخطط إحداثيات الرصد؛ لا يمثل حدودًا مطبقة أو حركة مؤكدة. النقاط الرمادية رصد متقادم.'));
+  const ns='http://www.w3.org/2000/svg';const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 640 320');svg.setAttribute('role','img');svg.setAttribute('aria-label','مواقع الحيوانات المرصودة');
+  const xs=points.map(p=>Number(p.longitude)),ys=points.map(p=>Number(p.latitude));
+  const left=Math.min(...xs),bottom=Math.min(...ys),width=Math.max(...xs)-left||.001,height=Math.max(...ys)-bottom||.001;
+  for(const p of points){const circle=document.createElementNS(ns,'circle');circle.setAttribute('cx',String(24+(Number(p.longitude)-left)/width*592));circle.setAttribute('cy',String(296-(Number(p.latitude)-bottom)/height*272));circle.setAttribute('r','7');circle.setAttribute('class',p.status==='recent'?'map-recent':'map-stale');
+    const title=document.createElementNS(ns,'title');title.textContent=`${p.animal_id} · ${p.observed_at} · ${values[p.status]||p.status}`;circle.append(title);svg.append(circle);}
+  box.append(svg);return box;
+}
+
+export class DomainWorkbench{
+  constructor({context,onSubmit,notify}){
+    this.context=context;this.onSubmit=onSubmit;this.notify=notify;this.generation=0;this.currentPage=null;this.lastScope=null;this.results=new Map();
+    this.panels=new Map();
+    for(const [page,title] of Object.entries(domainPages)){
+      const nav=button(title,()=>{},'nav-item');nav.dataset.page=page;document.querySelector('.main-nav').append(nav);
+      const section=element('section','page');section.id=`page-${page}`;section.hidden=true;
+      const header=element('div','page-header');const heading=element('h1','',title);heading.id=`${page}-title`;header.append(heading);section.append(header);
+      if(page==='tracking')section.append(element('p','notice subtle','الموقع والحداثة والدقة أدلة رصد منفصلة. لا تثبت هذه الصفحة تأهيل أجهزة للتحكم أو حالة صحية.'));
+      if(page==='nutrition')section.append(element('p','notice subtle','المخطط والمقدّم والباقي والفاقد قياسات مستقلة. الفراغ يبقى غير معلوم ولا يتحول إلى صفر.'));
+      if(page==='finance')section.append(element('p','notice subtle','الفاتورة والتحصيل والتكلفة سجلات مستقلة. تُعرض العملات منفصلة ويبيّن التقرير مدى وصول أحداث المصادر.'));
+      const actionsBox=element('div','domain-actions');const reads=element('section','panel');const result=element('section','panel domain-result');result.setAttribute('aria-live','polite');
+      section.append(actionsBox,reads,result);document.querySelector('#workspace-main').append(section);
+      this.panels.set(page,{section,actionsBox,reads,result});
+    }
+    this.dialog=element('dialog');this.dialog.id='domain-dialog';this.dialog.setAttribute('aria-labelledby','domain-dialog-title');
+    document.body.append(this.dialog);
+    this.dialog.addEventListener('cancel',e=>{if(this.context().busy)e.preventDefault();});
+  }
+  invalidate(){this.generation++;this.results.clear();this.lastScope=null;this.currentPage=null;this.dialog.close();for(const p of this.panels.values()){p.result.replaceChildren();p.reads.replaceChildren();}}
+  close(){this.dialog.close();}
+  setBusy(busy){this.dialog.querySelectorAll('button,input,select,textarea').forEach(control=>{
+    if(busy){control.dataset.wasDisabled=String(control.disabled);control.disabled=true;}
+    else{control.disabled=control.dataset.wasDisabled==='true';delete control.dataset.wasDisabled;}
+  });}
+  error(error){if(this.errorBox)this.showError(this.errorBox,error);}
+  render(page){
+    const ctx=this.context();
+    for(const [name,panel] of this.panels){
+      panel.section.hidden=name!==page||!ctx.scope;
+      const visible=collections.some(c=>c.page===name&&allowed(c,ctx))||actions.some(a=>a.page===name&&allowed(a,ctx));
+      document.querySelector(`[data-page="${name}"]`).hidden=!visible;
+    }
+    if(!domainPages[page]||!ctx.scope)return;
+    if(this.lastScope!==ctx.scope){this.invalidate();this.lastScope=ctx.scope;}
+    const panel=this.panels.get(page);panel.section.hidden=false;
+    panel.actionsBox.replaceChildren(...actions.filter(a=>a.page===page&&allowed(a,ctx)).map(a=>{
+      const control=button(a.title,()=>this.open(a),'secondary',ctx.busy||!ctx.storageReady);control.dataset.action=a.id;return control;}));
+    if(this.currentPage!==page||!panel.reads.children.length){this.currentPage=page;this.readSelector(page);}
+  }
+  async fieldContext(){
+    const ctx=this.context();let groups=[];
+    try{
+      const response=ctx.offline?ctx.cached('/groups'):await ctx.api.request(`${ctx.base}/groups`);
+      if(this.context().scope!==ctx.scope)return {...ctx,groups:[],animals:[]};
+      groups=response.items||[];if(!ctx.offline)ctx.onRead?.('/groups',response,ctx.scope);
+    }catch{/* A disabled or missing group read remains explicit empty selection. */}
+    return {...ctx,groups,animals:ctx.animals||[]};
+  }
+  showError(target,error){
+    target.replaceChildren(element('p','notice notice-error',friendlyError(error)));
+    if(error.details?.fields?.length)target.append(element('p','caption','راجع: '+error.details.fields.map(f=>labels[f.path?.at(-1)]||f.path?.at(-1)).join('، ')));
+    if(error.correlationId)target.append(element('p','caption',`معرّف المتابعة: ${error.correlationId}`));
+  }
+  async open(action){
+    const start=this.context();if(start.busy||!allowed(action,start)||!start.storageReady)return;
+    const ctx=await this.fieldContext();if(this.context().scope!==start.scope)return;
+    this.dialog.replaceChildren();const heading=element('h2','',action.title);heading.id='domain-dialog-title';
+    const form=element('form');const fields=element('fieldset');fields.append(element('legend','sr-only',action.title));
+    const grid=element('div','form-grid');const controls=fillFields(grid,action.fields,ctx,action.id);fields.append(grid);
+    const errorBox=element('div');errorBox.setAttribute('role','alert');this.errorBox=errorBox;
+    const save=element('button','button primary','حفظ السجل');save.type='submit';
+    const footer=element('div','dialog-actions');footer.append(save,button('إغلاق',()=>this.dialog.close(),'secondary'));
+    form.append(fields,errorBox,footer);this.dialog.append(heading,form);this.dialog.showModal();
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();if(this.context().busy)return;errorBox.replaceChildren();
+      try{
+        const raw=await readFields(controls);const path=bindPath(action.path,raw);
+        let payload=Object.fromEntries(Object.entries(raw).filter(([key])=>!key.startsWith('$')));
+        if(payload.file){payload={...payload,...payload.file};delete payload.file;}
+        if(action.build)payload=action.build(payload,{pathValues:raw});
+        const description={slot:`domain:${action.id}:${path}`,path:ctx.base+path,label:action.title,receiptKind:action.receiptKind||'entity',
+          permission:action.permission,permissions:action.permissions||[],summary:[['المزرعة',ctx.farmName],...action.fields.filter(f=>!['array','object','file'].includes(f.kind)).map(f=>[f.label,raw[f.name]??'غير مسجّل'])]};
+        await this.onSubmit(payload,{scope:ctx.scope,description});
+      }catch(error){this.showError(errorBox,error);}
+    });
+  }
+  readSelector(page){
+    const panel=this.panels.get(page);const ctx=this.context();panel.reads.replaceChildren();
+    const available=collections.filter(c=>c.page===page&&allowed(c,ctx));
+    if(!available.length){panel.reads.append(element('p','muted','لا توجد سجلات للقراءة ضمن صلاحياتك.'));return;}
+    const title=element('h2','','قراءة السجلات');const select=element('select');select.setAttribute('aria-label','السجل المطلوب');select.dataset.collectionSelect=page;
+    for(const c of available){const option=element('option','',c.title);option.value=c.id;select.append(option);}
+    const form=element('form');const inputs=element('div','form-grid');const go=element('button','button secondary','عرض السجلات');go.type='submit';form.append(inputs,go);
+    panel.reads.append(title,select,form);let controls=[];let selected=available[0];let generation=0;
+    const configure=async()=>{
+      const mine=++generation;selected=available.find(x=>x.id===select.value);inputs.replaceChildren();
+      const queryfields=selected.queryfields||selected.fields||[];
+      if(queryfields.length){const fieldCtx=await this.fieldContext();if(mine!==generation||this.context().scope!==ctx.scope)return;controls=fillFields(inputs,queryfields,fieldCtx,selected.id);}
+      else controls=[];
+      panel.result.replaceChildren();
+      if(!queryfields.some(f=>f.required))await this.load(selected,{});
+    };
+    select.addEventListener('change',configure);
+    form.addEventListener('submit',async e=>{e.preventDefault();try{await this.load(selected,await readFields(controls));}catch(error){this.showError(panel.result,error);}});
+    configure();
+  }
+  async load(collection,raw){
+    const ctx=this.context();const generation=++this.generation;const panel=this.panels.get(collection.page);
+    raw={...raw};if(collection.paging){raw.limit??=50;raw[collection.paging]??=0;}
+    const suffix=bindPath(collection.path,raw);const query=new URLSearchParams(Object.entries(raw).filter(([k,v])=>!k.startsWith('$')&&v!==undefined&&v!==null));
+    panel.result.replaceChildren(element('p','loading-state','جارٍ قراءة السجلات…'));
+    try{
+      const requested=suffix+(query.size?'?'+query:'');
+      const result=ctx.offline?ctx.cached(requested):await ctx.api.request(ctx.base+requested);
+      if(generation!==this.generation||ctx.scope!==this.context().scope||this.currentPage!==collection.page)return;
+      if(!ctx.offline)ctx.onRead?.(requested,result,ctx.scope);
+      panel.result.replaceChildren(element('h2','',collection.title));
+      if(ctx.offline)panel.result.append(element('p','notice notice-warning','نسخة محفوظة سابقًا. قد تكون السجلات والصلاحيات قد تغيرت؛ لا تمثل حالة المزرعة الحالية.'));
+      if(['tracking-map','shared-map'].includes(collection.id))panel.result.append(coordinateMap(result.items||[]));
+      panel.result.append(evidence(result));
+      if(collection.id==='core-files'&&!ctx.offline)for(const record of result.items||[]){
+        if(typeof record.id!=='string'||!/^[a-f0-9-]{36}$/.test(record.id))continue;
+        const link=element('a','button secondary small',`تنزيل الدليل ${record.id.slice(0,8)}`);link.href=ctx.base+'/attachments/'+encodeURIComponent(record.id);link.download='evidence-'+record.id;panel.result.append(link);
+      }
+      if(collection.paging&&Array.isArray(result.items)){
+        const mode=collection.paging,position=Number(raw[mode]),limit=Number(raw.limit);
+        const pager=element('div','domain-pagination');pager.setAttribute('aria-label','صفحات السجل');
+        const show=next=>{if(this.context().scope===ctx.scope)this.load(collection,{...raw,[mode]:next});};
+        pager.append(element('p','caption',mode==='offset'?`الصفحة تبدأ بعد ${position} سجلًا؛ المعروض ${result.items.length} من حد ${limit}.`:`عرض ${result.items.length} حدثًا بعد التسلسل ${position}.`));
+        pager.append(button(mode==='offset'?'الصفحة السابقة':'من البداية',()=>show(mode==='offset'?Math.max(0,position-limit):0),'secondary',position<=0));
+        const next=mode==='offset'?position+limit:Number(result.items.at(-1)?.envelope?.source_sequence);
+        pager.append(button('الصفحة التالية',()=>show(next),'secondary',result.items.length<limit||!Number.isSafeInteger(next)||next<=position));
+        panel.result.append(pager);
+      }
+    }catch(error){if(generation===this.generation&&ctx.scope===this.context().scope)this.showError(panel.result,error);}
+  }
+  refresh(){if(this.currentPage){const current=this.currentPage;this.currentPage=null;this.render(current);}}
+}

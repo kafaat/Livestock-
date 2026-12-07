@@ -11,6 +11,14 @@
 !deployment/
 !deployment/Dockerfile
 !deployment/healthcheck.py
+!deployment/requirements-v6.lock
+!deployment/postgres/
+!deployment/postgres/*.sql
+!deployment/migrations/
+!deployment/migrations/*.sql
+!tools/
+!tools/backup_restore.py
+!tools/pg_migrate.py
 
 # These exclusions take precedence over source-directory allow rules.
 **/__pycache__/

@@ -142,7 +142,9 @@ class HerdEndpointTests(unittest.IsolatedAsyncioTestCase):
     def assert_error(self, response, status, code=None):
         self.assertEqual(response.status_code, status, response.text)
         error = response.json()["error"]
-        self.assertEqual(set(error), {"code", "message", "details"})
+        self.assertEqual(set(error), {"code", "message", "details", "correlation_id"}
+        )
+        self.assertRegex(error["correlation_id"], r"^[0-9a-f-]{36}$")
         if code:
             self.assertEqual(error["code"], code)
 
@@ -495,7 +497,7 @@ class HerdEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def test_health_readiness_checks_owned_schema(self):
         self.assertEqual((await self.client.get("/health/live")).status_code, 200)
         ready = await self.client.get("/health/ready")
-        self.assertEqual(ready.json(), {"status": "ready", "service": "herd", "schema_version": 1})
+        self.assertEqual(ready.json(), {"status": "ready", "service": "herd", "schema_version": 2})
         self.execute("UPDATE herd_meta SET value = 'unexpected' WHERE name = 'schema_version'")
         self.assert_error(await self.client.get("/health/ready"), 503, "database_not_ready")
         self.assertEqual((await self.client.get("/health/live")).status_code, 200)

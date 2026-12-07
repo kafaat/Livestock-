@@ -1,19 +1,21 @@
-# Generated API inventory
+# Generated v6 API inventory
 
-Run `python -B tools/export_contracts.py --output docs/openapi` from the project
-root. The exporter uses the actual four application factories and temporary
-databases, then removes those databases. It starts no service and makes no
-network call. Each service has unique operation IDs and resolved local schema
-references. These checks do not prove full OpenAPI specification conformance.
+From the source root:
 
-The framework currently describes typed request models for the owning services.
-The web service is a transparent, allowlisted BFF; its forwarded domain request
-bodies refer to the owning herd or operations service contract rather than a
-duplicated model in the BFF schema. Response dictionaries and dynamically checked
-authorization, CSRF and idempotency headers are not fully represented by generated
-OpenAPI schemas. Read `IMPLEMENTATION_CONTRACT.md`, the service READMEs and the
-field trace for those runtime requirements. Automatic client generation is not a
-completed acceptance gate.
+```bash
+python -B tools/export_contracts.py --output docs/openapi --query-output services/web/static/read-queries.mjs
+python -B tools/export_ui_trace.py --output docs/FIELD_TRACE_v6.csv
+```
 
-Counts include health routes and repeat domain operations at their service and
-BFF boundaries. They are an inventory, not a count of distinct product features.
+The exporter uses all seven actual factories (Access, Core, Supply, Economics,
+Tracking, optional adapter and Web), temporary databases, no running service and
+no network call. Operation IDs are checked for uniqueness per service and local
+schema references must resolve. Canonical and legacy BFF aliases reuse typed owner
+models. The generated read-query contract governs UI filtering/paging and vault
+admission. The UI trace checks reachable pages, owner mapping and filter parity.
+
+Counts include health routes and repeated domain operations at their service/BFF
+boundaries. They are an inventory, not distinct product features or executed tests.
+Dynamic authorization, CSRF, cookie policy and some dictionary responses require
+reading IMPLEMENTATION_CONTRACT.md and the owner implementations. Automatic client
+generation and full OpenAPI specification conformance are not claimed.

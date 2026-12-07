@@ -1,4 +1,4 @@
-name: livestock-v5-local
+name: livestock-v6-local
 
 x-runtime: &runtime
   user: "1000:1000"
@@ -18,99 +18,223 @@ x-runtime: &runtime
 services:
   access:
     <<: *runtime
-    image: livestock-v5-access:local
+    image: livestock-v6-access:local
+    profiles:
+    - standalone
+    - integrated
+    - lab
+    - tracking
     build:
       context: ..
       dockerfile: deployment/Dockerfile
       args:
         SERVICE: access
-        PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.12-slim-bookworm}
     environment:
       SERVICE: access
-      DATA_DB: /data/access.sqlite3
-      PORT: "8001"
+      PORT: '8001'
       UVICORN_HOST: 0.0.0.0
+      DATA_DB: /data/access.sqlite3
     volumes:
-      - access_data:/data
-
-  herd:
+    - access_data:/data
+  livestock-core:
     <<: *runtime
-    image: livestock-v5-herd:local
+    image: livestock-v6-herd:local
+    profiles:
+    - standalone
+    - integrated
+    - lab
+    - tracking
     build:
       context: ..
       dockerfile: deployment/Dockerfile
       args:
         SERVICE: herd
-        PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.12-slim-bookworm}
     environment:
       SERVICE: herd
+      PORT: '8002'
+      UVICORN_HOST: 0.0.0.0
+      LIVESTOCK_OUTBOX_SCOPES_FILE: /run/livestock-scopes/scopes.json
       DATA_DB: /data/herd.sqlite3
       ACCESS_URL: http://access:8001
-      PORT: "8002"
-      UVICORN_HOST: 0.0.0.0
+      LIVESTOCK_ECONOMICS_URL: http://economics-service:8004
+      ATTACHMENT_DIR: /data/attachments
+      LIVESTOCK_CORE_EVENT_KEY_FILE: /run/secrets/core_event
     volumes:
-      - herd_data:/data
+    - "${OUTBOX_SCOPES_DIR:?Set the dedicated private relay registry directory}:/run/livestock-scopes:ro"
+    - herd_data:/data
+    secrets:
+    - core_event
     depends_on:
       access:
         condition: service_healthy
-
-  operations:
+  supply-service:
     <<: *runtime
-    image: livestock-v5-operations:local
+    image: livestock-v6-operations:local
+    profiles:
+    - standalone
+    - integrated
+    - lab
     build:
       context: ..
       dockerfile: deployment/Dockerfile
       args:
         SERVICE: operations
-        PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.12-slim-bookworm}
     environment:
       SERVICE: operations
+      PORT: '8003'
+      UVICORN_HOST: 0.0.0.0
+      LIVESTOCK_OUTBOX_SCOPES_FILE: /run/livestock-scopes/scopes.json
       DATA_DB: /data/operations.sqlite3
       ACCESS_URL: http://access:8001
-      HERD_URL: http://herd:8002
-      PORT: "8003"
-      UVICORN_HOST: 0.0.0.0
+      HERD_URL: http://livestock-core:8002
+      LIVESTOCK_ECONOMICS_URL: http://economics-service:8004
+      LIVESTOCK_SUPPLY_EVENT_KEY_FILE: /run/secrets/supply_event
     volumes:
-      - operations_data:/data
+    - "${OUTBOX_SCOPES_DIR:?Set the dedicated private relay registry directory}:/run/livestock-scopes:ro"
+    - operations_data:/data
+    secrets:
+    - supply_event
     depends_on:
       access:
         condition: service_healthy
-      herd:
+      livestock-core:
         condition: service_healthy
-
+  economics-service:
+    <<: *runtime
+    image: livestock-v6-economics:local
+    profiles:
+    - standalone
+    - integrated
+    - lab
+    - tracking
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        SERVICE: economics
+    environment:
+      SERVICE: economics
+      PORT: '8004'
+      UVICORN_HOST: 0.0.0.0
+      DATA_DB: /data/economics.sqlite3
+      ACCESS_URL: http://access:8001
+      LIVESTOCK_CORE_EVENT_KEY_FILE: /run/secrets/core_event
+      LIVESTOCK_SUPPLY_EVENT_KEY_FILE: /run/secrets/supply_event
+      LIVESTOCK_TRACKING_EVENT_KEY_FILE: /run/secrets/tracking_event
+    volumes:
+    - economics_data:/data
+    secrets:
+    - core_event
+    - supply_event
+    - tracking_event
+    depends_on:
+      access:
+        condition: service_healthy
+  tracking-service:
+    <<: *runtime
+    image: livestock-v6-tracking:local
+    profiles:
+    - standalone
+    - integrated
+    - lab
+    - tracking
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        SERVICE: tracking
+    environment:
+      SERVICE: tracking
+      PORT: '8005'
+      UVICORN_HOST: 0.0.0.0
+      LIVESTOCK_OUTBOX_SCOPES_FILE: /run/livestock-scopes/scopes.json
+      DATA_DB: /data/tracking.sqlite3
+      ACCESS_URL: http://access:8001
+      HERD_URL: http://livestock-core:8002
+      LIVESTOCK_ECONOMICS_URL: http://economics-service:8004
+      LIVESTOCK_TRACKING_EVENT_KEY_FILE: /run/secrets/tracking_event
+    volumes:
+    - "${OUTBOX_SCOPES_DIR:?Set the dedicated private relay registry directory}:/run/livestock-scopes:ro"
+    - tracking_data:/data
+    secrets:
+    - tracking_event
+    depends_on:
+      access:
+        condition: service_healthy
+      livestock-core:
+        condition: service_healthy
   web:
     <<: *runtime
-    image: livestock-v5-web:local
+    image: livestock-v6-web:local
+    profiles:
+    - standalone
+    - integrated
+    - lab
     build:
       context: ..
       dockerfile: deployment/Dockerfile
       args:
         SERVICE: web
-        PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.12-slim-bookworm}
     environment:
       SERVICE: web
+      PORT: '8000'
+      UVICORN_HOST: 0.0.0.0
       ACCESS_URL: http://access:8001
-      HERD_URL: http://herd:8002
-      OPERATIONS_URL: http://operations:8003
+      HERD_URL: http://livestock-core:8002
+      LIVESTOCK_ECONOMICS_URL: http://economics-service:8004
+      OPERATIONS_URL: http://supply-service:8003
+      TRACKING_URL: http://tracking-service:8005
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:8000}
       ALLOW_INSECURE_LOCAL: ${ALLOW_INSECURE_LOCAL:-false}
-      PORT: "8000"
-      UVICORN_HOST: 0.0.0.0
     ports:
-      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    - 127.0.0.1:${WEB_PORT:-8000}:8000
     depends_on:
       access:
         condition: service_healthy
-      herd:
+      livestock-core:
         condition: service_healthy
-      operations:
+      supply-service:
+        condition: service_healthy
+      economics-service:
+        condition: service_healthy
+      tracking-service:
+        condition: service_healthy
+  sahool-adapter:
+    <<: *runtime
+    image: livestock-v6-adapter:local
+    profiles:
+    - integrated
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        SERVICE: adapter
+    environment:
+      SERVICE: adapter
+      PORT: '8006'
+      UVICORN_HOST: 0.0.0.0
+      DATA_DB: /data/adapter.sqlite3
+      ACCESS_URL: http://access:8001
+    volumes:
+    - adapter_data:/data
+    depends_on:
+      access:
         condition: service_healthy
 
 volumes:
-  access_data:
-  herd_data:
-  operations_data:
-
+  access_data: {}
+  herd_data: {}
+  operations_data: {}
+  economics_data: {}
+  tracking_data: {}
+  adapter_data: {}
 networks:
   backend:
     driver: bridge
+secrets:
+  core_event:
+    file: ${EVENT_KEYS_DIR:?Set the private event key directory}/herd.key
+  supply_event:
+    file: ${EVENT_KEYS_DIR:?Set the private event key directory}/operations.key
+  tracking_event:
+    file: ${EVENT_KEYS_DIR:?Set the private event key directory}/tracking.key

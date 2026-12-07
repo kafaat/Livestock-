@@ -1,0 +1,8 @@
+# Additional runtime closure verified on CPython 3.12 Linux. Install alongside requirements.lock.
+PyJWT==2.15.1
+cryptography==50.0.0
+cffi==2.1.1
+pycparser==3.0
+psycopg==3.3.9
+psycopg-binary==3.3.9
+python-multipart==0.0.32

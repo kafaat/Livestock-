@@ -4,13 +4,12 @@ services:
   bootstrap:
     profiles:
       - bootstrap
-    image: livestock-v5-access:local
+    image: livestock-v6-access:local
     build:
       context: ..
       dockerfile: deployment/Dockerfile
       args:
         SERVICE: access
-        PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.12-slim-bookworm}
     user: "1000:1000"
     read_only: true
     tmpfs:
@@ -27,6 +26,7 @@ services:
       DATA_DB: /data/access.sqlite3
     volumes:
       - access_data:/data
+      - "${OUTBOX_SCOPES_DIR:?Set the dedicated private relay registry directory}:/run/livestock-scopes:rw"
     secrets:
       - source: bootstrap_password
         target: bootstrap_password
@@ -39,6 +39,8 @@ services:
       - bootstrap
       - --db
       - /data/access.sqlite3
+      - --outbox-scopes-file
+      - /run/livestock-scopes/scopes.json
       - --username
       - ${BOOTSTRAP_USERNAME:?Set BOOTSTRAP_USERNAME explicitly}
       - --password-file

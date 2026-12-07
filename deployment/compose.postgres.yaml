@@ -1,0 +1,50 @@
+services:
+  access:
+    environment:
+      DATA_DB: ''
+      DATA_DSN_FILE: /run/secrets/access_dsn
+    secrets:
+    - access_dsn
+  livestock-core:
+    environment:
+      DATA_DB: ''
+      DATA_DSN_FILE: /run/secrets/herd_dsn
+    secrets:
+    - herd_dsn
+  supply-service:
+    environment:
+      DATA_DB: ''
+      DATA_DSN_FILE: /run/secrets/operations_dsn
+    secrets:
+    - operations_dsn
+  tracking-service:
+    environment:
+      DATA_DB: ''
+      DATA_DSN_FILE: /run/secrets/tracking_dsn
+    secrets:
+    - tracking_dsn
+  economics-service:
+    environment:
+      DATA_DB: ''
+      DATA_DSN_FILE: /run/secrets/economics_dsn
+    secrets:
+    - economics_dsn
+  sahool-adapter:
+    environment:
+      DATA_DB: ''
+      DATA_DSN_FILE: /run/secrets/adapter_dsn
+    secrets:
+    - adapter_dsn
+secrets:
+  access_dsn:
+    file: ${LIVESTOCK_PG_DSN_DIR:?Set directory of service-specific restricted DSNs}/access.dsn
+  herd_dsn:
+    file: ${LIVESTOCK_PG_DSN_DIR:?Set directory of service-specific restricted DSNs}/herd.dsn
+  operations_dsn:
+    file: ${LIVESTOCK_PG_DSN_DIR:?Set directory of service-specific restricted DSNs}/operations.dsn
+  tracking_dsn:
+    file: ${LIVESTOCK_PG_DSN_DIR:?Set directory of service-specific restricted DSNs}/tracking.dsn
+  economics_dsn:
+    file: ${LIVESTOCK_PG_DSN_DIR:?Set directory of service-specific restricted DSNs}/economics.dsn
+  adapter_dsn:
+    file: ${LIVESTOCK_PG_DSN_DIR:?Set directory of service-specific restricted DSNs}/adapter.dsn

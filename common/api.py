@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from common.body_guard import JsonBodyGuard
+from common.correlation import CorrelationMiddleware
 
 
 class DomainError(Exception):
@@ -20,11 +21,15 @@ class DomainError(Exception):
 
 def install_errors(app: FastAPI) -> None:
     app.add_middleware(JsonBodyGuard,maximum=65536)
+    app.add_middleware(CorrelationMiddleware)
+
+    def trace(request):
+        return getattr(request.state, 'correlation_id', None)
     @app.exception_handler(DomainError)
     async def domain_error(request, exc):
         headers = {'WWW-Authenticate': 'Bearer'} if exc.status == 401 else None
         return JSONResponse({'error': {'code': exc.code, 'message': exc.message,
-                            'details': exc.details}}, status_code=exc.status, headers=headers)
+                            'details': exc.details, 'correlation_id': trace(request)}}, status_code=exc.status, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
@@ -32,20 +37,21 @@ def install_errors(app: FastAPI) -> None:
         fields = [{'path': list(e['loc']), 'type': e['type'], 'message': e['msg']}
                   for e in exc.errors()]
         return JSONResponse({'error': {'code': 'VALIDATION_ERROR',
-                            'message': 'راجع الحقول المدخلة.', 'details': {'fields': fields}}},
+                            'message': 'راجع الحقول المدخلة.', 'details': {'fields': fields}, 'correlation_id': trace(request)}},
                             status_code=422)
 
     @app.exception_handler(HTTPException)
     async def http_error(request, exc):
         return JSONResponse({'error': {'code': 'HTTP_ERROR',
-                            'message': str(exc.detail), 'details': {}}}, status_code=exc.status_code)
+                            'message': str(exc.detail), 'details': {}, 'correlation_id': trace(request)}}, status_code=exc.status_code)
 
     @app.exception_handler(Exception)
     async def unexpected_error(request, exc):
         logging.getLogger('livestock').error('Unhandled %s in %s',type(exc).__name__,request.url.path)
         return JSONResponse({'error': {'code': 'INTERNAL_ERROR',
                             'message': 'تعذر إكمال العملية. احتفظ بمعرفها وأعد التحقق.',
-                            'details': {}}}, status_code=500)
+                            'details': {}, 'correlation_id': trace(request)}}, status_code=500,
+                            headers={'X-Correlation-ID':trace(request)} if trace(request) else {})
 
 
 def require_key(request: Request) -> str:

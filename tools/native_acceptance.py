@@ -1,4 +1,4 @@
-"""Bounded four-process native HTTP acceptance; no browser/container claims.
+"""Bounded six-process standalone HTTP acceptance; no browser/container claims.
 
 Run once with --output NEW_DIRECTORY, or let Unified Local Lab supply
 PORTABLE_CI_LAB_JUNIT_XML. --catalog performs collection only. All synthetic
@@ -24,12 +24,15 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from urllib.request import build_opener, ProxyHandler
 
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.dont_write_bytecode = True
-SERVICES = ("access", "herd", "operations", "web")
+from runtime import DEFAULT_PORTS
+
+SERVICES = tuple(DEFAULT_PORTS)
 CLIENT_GROUPS = {
     "initial": (
         "static_assets_and_client_modules", "owner_login_session", "three_species_birth_modes",
@@ -208,7 +211,7 @@ class Witness:
 
     def bootstrap(self):
         account = self.accounts["owner"]
-        result = self.command([sys.executable, "-m", "cli", "bootstrap", "--db", str(self.state / "access.sqlite3"),
+        result = self.command([sys.executable, "-B", "-m", "cli", "bootstrap", "--db", str(self.state / "access.sqlite3"),
                                "--username", account["username"], "--password-file", account["password_file"],
                                "--display-name", "Synthetic native owner", "--tenant-name", "Synthetic native tenant",
                                "--farm-name", "Synthetic native farm"])
@@ -220,7 +223,7 @@ class Witness:
 
     def provision_viewer(self):
         owner, account = self.accounts["owner"], self.accounts["viewer"]
-        result = self.command([sys.executable, "-m", "cli", "provision", "--db", str(self.state / "access.sqlite3"),
+        result = self.command([sys.executable, "-B", "-m", "cli", "provision", "--db", str(self.state / "access.sqlite3"),
                                "--username", account["username"], "--password-file", account["password_file"],
                                "--display-name", "Synthetic native viewer", "--tenant-id", owner["tenant_id"],
                                "--farm-id", owner["farm_id"], "--role", "viewer"])
@@ -295,7 +298,7 @@ class Witness:
         supervisor_path = self.temporary / f"{phase}-supervisor.log"
         descriptor = os.open(supervisor_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         log_handle = os.fdopen(descriptor, "w", encoding="utf-8")
-        argv = [sys.executable, "-m", "cli", "serve", "--state-dir", str(self.state), "--log-dir", str(log_root),
+        argv = [sys.executable, "-B", "-m", "cli", "serve", "--state-dir", str(self.state), "--log-dir", str(log_root),
                 "--ready-timeout", "12", "--duration", "60"]
         for name in SERVICES:
             argv.extend((f"--{name}-port", str(ports[name])))
@@ -319,16 +322,21 @@ class Witness:
             time.sleep(0.1)
         else:
             raise TimeoutError(f"Owned {phase} stack readiness deadline reached")
-        self.check("Exactly four owned service PIDs", set(stack["children"]) == set(SERVICES),
+        self.check("Exactly the standalone service PIDs are owned", set(stack["children"]) == set(SERVICES),
                    pids={name: row["pid"] for name, row in stack["children"].items()})
-        self.check("Four live independent service processes", len({row["pid"] for row in stack["children"].values()}) == 4
+        self.check("All standalone service processes are distinct and live", len({row["pid"] for row in stack["children"].values()}) == len(SERVICES)
                    and all(self.same_process(row) for row in stack["children"].values()))
         expected_urls = {name: f"http://127.0.0.1:{port}" for name, port in ports.items()}
         self.check("CLI readiness is for exact owned loopback ports", metadata["services"] == expected_urls,
                    services=metadata["services"])
+        client = build_opener(ProxyHandler({}))
+        for name, base in expected_urls.items():
+            with client.open(base + "/health/ready", timeout=5) as response:
+                self.check(f"{name} responds ready on its owned port", response.status == 200 and
+                           json.load(response)["status"] == "ready")
         files = {f"{name}.sqlite3": {"inode": (self.state / f"{name}.sqlite3").stat().st_ino,
                  "bytes": (self.state / f"{name}.sqlite3").stat().st_size} for name in SERVICES if name != "web"}
-        self.check("Three persistent service files exist", len(files) == 3 and all(item["bytes"] > 0 for item in files.values()), files=files)
+        self.check("Every stateful standalone service has its persistent file", len(files) == len(SERVICES) - 1 and all(item["bytes"] > 0 for item in files.values()), files=files)
         if phase == "initial":
             self.database_files = files
         else:
@@ -560,7 +568,7 @@ class Witness:
                                                      if row.get("event") == "http_request"), encoding="utf-8")
         self.write_json(self.path("summary.json"), summary)
         lines = ["# Native HTTP assertion catalog", "", "Each case below is an observed assertion group or an explicitly unattempted group.",
-                 "This uses four real loopback service processes and the production JavaScript client with a Node-only cookie adapter.",
+                 "This uses six real standalone loopback service processes and the production JavaScript client with a Node-only cookie adapter.",
                  "It is not a browser, DOM, Docker, PostgreSQL, OIDC or production acceptance result.", "",
                  "| Group | Status | Executed assertions |", "| --- | --- | --- |"]
         lines.extend(f"| `{row['id']}` | {row['status']} | {len(row.get('assertions', []))} |" for row in rows)

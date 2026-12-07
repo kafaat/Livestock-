@@ -32,15 +32,39 @@ def _reference_schema(sql):
         return _schema_objects(con)
 
 
+def execute_schema(con, script):
+    """Run trusted service DDL without executescript's implicit transaction commit."""
+    statement = []
+    for character in script:
+        statement.append(character)
+        if character == ';' and sqlite3.complete_statement(''.join(statement)):
+            con.execute(''.join(statement))
+            statement.clear()
+    if ''.join(statement).strip():
+        con.execute(''.join(statement))
+
+
 class Database:
-    """One local-edition SQLite file owned by one service. No cross-service SQL."""
+    """Fresh connections to one service-owned database. PG uses explicit migrations."""
     def __init__(self, path):
+        self.backend = 'sqlite'
+        self._dsn = None
+        if str(path).startswith(('postgresql://', 'postgres://')):
+            self.backend = 'postgres'
+            self._dsn = str(path)
+            self.path = None
+            return
+        if '://' in str(path):
+            raise ValueError('Unsupported database protocol')
         if str(path) == ':memory:':
             raise ValueError('Use an owned SQLite file for fresh-connection persistence')
         self.path = Path(path).resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
-    def connect(self) -> sqlite3.Connection:
+    def connect(self, *, principal=None):
+        if self.backend == 'postgres':
+            from common.postgres import connect
+            return connect(self._dsn, principal=principal)
         existed = self.path.exists()
         con = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         if not existed:
@@ -52,9 +76,23 @@ class Database:
         return con
 
     def initialize(self, sql: str) -> None:
+        if self.backend == 'postgres':
+            self.require_schema(sql)
+            return
         with contextlib.closing(self.connect()) as con:
             con.execute('PRAGMA journal_mode=WAL')
-            con.executescript(sql)
+            con.execute("BEGIN EXCLUSIVE")
+            try:
+                current = _schema_objects(con)
+                if current:
+                    if current != _reference_schema(sql):
+                        raise sqlite3.DatabaseError("Existing database needs an explicit validated migration.")
+                else:
+                    execute_schema(con, sql)
+                con.commit()
+            except BaseException:
+                con.rollback()
+                raise
 
     def require_schema(self, sql: str) -> None:
         """Check this local edition's exact tables, constraints, indexes and triggers.
@@ -64,6 +102,10 @@ class Database:
         domain tables are refused so a shared DB is not silently accepted.
         Schema-version contents are checked by the owning service separately.
         """
+        if self.backend == 'postgres':
+            from common.postgres import verify_schema
+            verify_schema(self._dsn, sql)
+            return
         expected=_reference_schema(sql)
         with contextlib.closing(self.connect()) as con:
             actual=_schema_objects(con)
@@ -71,10 +113,13 @@ class Database:
             raise sqlite3.DatabaseError('Schema differs from the declared service schema')
 
     @contextlib.contextmanager
-    def transaction(self):
-        con = self.connect()
+    def transaction(self, *, principal=None):
+        con = self.connect(principal=principal)
         try:
-            con.execute('BEGIN IMMEDIATE')
+            if self.backend == 'sqlite':
+                con.execute('BEGIN IMMEDIATE')
+            else:
+                con.lock_scope(principal)
             yield con
             con.commit()
         except BaseException:

@@ -10,8 +10,10 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 def main() -> int:
     service = os.environ.get("SERVICE", "")
+    service = {"livestock-core":"herd","supply-service":"operations","tracking-service":"tracking",
+               "economics-service":"economics","sahool-adapter":"adapter"}.get(service,service)
     try:
-        if service not in {"access", "herd", "operations", "web"}:
+        if service not in {"access", "herd", "operations", "web", "tracking", "economics", "adapter"}:
             raise ValueError("Invalid SERVICE")
         port = int(os.environ["PORT"])
         if not 1 <= port <= 65535:
@@ -26,7 +28,7 @@ def main() -> int:
         # A readiness probe must not leave the container via an inherited proxy.
         with build_opener(ProxyHandler({})).open(request, timeout=4) as response:
             payload = json.loads(response.read(65536))
-            if response.status != 200 or payload.get("status") != "ready" or payload.get("service") != service:
+            if response.status != 200 or payload.get("status") != "ready" or payload.get("service") != {"tracking":"tracking-service", "adapter":"sahool-adapter"}.get(service,service):
                 raise ValueError("Service was not ready")
     except (KeyError, ValueError, TypeError, AttributeError, OSError, URLError):
         print("readiness check failed", file=sys.stderr)

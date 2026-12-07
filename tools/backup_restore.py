@@ -1,0 +1,251 @@
+"""Private service snapshots. Stop independent writers before a multi-store snapshot."""
+import argparse
+from contextlib import closing, contextmanager, nullcontext
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import stat
+import subprocess
+from uuid import UUID
+
+
+DATABASES = tuple(name + ".sqlite3" for name in ("access", "herd", "operations", "economics", "tracking", "adapter"))
+
+
+@contextmanager
+def state_lock(state):
+    fd = os.open(state / ".livestock.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("This state directory has an active launcher or backup.") from None
+        yield
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def new_target(path):
+    path.mkdir(mode=0o700, parents=False, exist_ok=False)
+    try:
+        yield
+    except BaseException:
+        shutil.rmtree(path)
+        raise
+
+
+def checksum(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def write_manifest(root, kind, paths):
+    entries = {path.relative_to(root).as_posix(): checksum(path) for path in sorted(paths)}
+    (root / "manifest.json").write_text(json.dumps({"format": 1, "kind": kind, "sha256": entries},
+                                                 sort_keys=True, indent=2) + "\n")
+    return entries
+
+
+def ordinary_file(path):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError("Only ordinary files can be backed up or restored.")
+
+
+def copy_file(source, destination):
+    ordinary_file(source)
+    destination.parent.mkdir(mode=0o700, exist_ok=True, parents=True)
+    with source.open("rb") as inp, destination.open("xb") as out:
+        shutil.copyfileobj(inp, out)
+    destination.chmod(0o600)
+
+
+def snapshot_sqlite(source, destination):
+    ordinary_file(source)
+    with closing(sqlite3.connect(source.absolute().as_uri() + "?mode=ro", uri=True)) as inp:
+        with closing(sqlite3.connect(destination)) as out:
+            inp.backup(out)
+            if out.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise ValueError("SQLite snapshot integrity check failed.")
+            out.execute("PRAGMA journal_mode=DELETE")
+    destination.chmod(0o600)
+
+
+def copy_attachments(source, target):
+    if source.is_symlink() or (source.exists() and not source.is_dir()):
+        raise ValueError("Attachments root must be a regular directory.")
+    paths = []
+    for path in sorted(source.rglob("*")):
+        if path.is_symlink():
+            raise ValueError("Attachments cannot contain symbolic links.")
+        if path.is_file():
+            output = target/path.relative_to(source)
+            copy_file(path,output)
+            paths.append(output)
+        elif not path.is_dir():
+            raise ValueError("Unexpected object in private attachment directory.")
+    return paths
+
+
+def backup_sqlite(state, destination):
+    state, destination = Path(state).resolve(strict=True), Path(destination).absolute()
+    if destination.resolve().is_relative_to(state):
+        raise ValueError("Backup destination must be outside the live state directory.")
+    with state_lock(state), new_target(destination):
+        files = []
+        for name in DATABASES:
+            source = state / name
+            if source.exists() or source.is_symlink():
+                target = destination / name
+                snapshot_sqlite(source, target)
+                files.append(target)
+        if not files:
+            raise ValueError("No service databases found.")
+        for name in ("attachments", "herd.sqlite3.attachments"):
+            files.extend(copy_attachments(state/name, destination/name))
+        return write_manifest(destination, "sqlite", files)
+
+
+def validated_manifest(root, kind):
+    manifest = root / "manifest.json"
+    ordinary_file(manifest)
+    value = json.loads(manifest.read_text())
+    if value.get("format") != 1 or value.get("kind") != kind or not isinstance(value.get("sha256"), dict):
+        raise ValueError("Unsupported backup manifest.")
+    entries = value["sha256"]
+    if not entries or kind == "sqlite" and not set(entries).intersection(DATABASES):
+        raise ValueError("Missing database in backup manifest.")
+    for name, digest in entries.items():
+        relative = Path(name)
+        allowed = (name in DATABASES or len(relative.parts) > 1 and relative.parts[0] in ("attachments", "herd.sqlite3.attachments")
+                   if kind == "sqlite" else name == "service.dump" or len(relative.parts)==2 and relative.parts[0]=="attachments")
+        if kind == "postgres" and len(relative.parts)==2 and str(UUID(relative.name)) != relative.name:
+            raise ValueError("Noncanonical media identifier.")
+        if not allowed or relative.is_absolute() or ".." in relative.parts or relative.as_posix() != name:
+            raise ValueError("Invalid manifest entry.")
+        path = root / relative
+        ordinary_file(path)
+        if path.resolve(strict=True) != path or checksum(path) != digest:
+            raise ValueError("Backup path or checksum mismatch.")
+    return entries
+
+
+def restore_sqlite(source, destination):
+    source, destination = Path(source).resolve(strict=True), Path(destination).absolute()
+    entries = validated_manifest(source, "sqlite")
+    if destination.resolve().is_relative_to(source):
+        raise ValueError("Restore destination must be outside the backup.")
+    with new_target(destination):
+        for name, digest in entries.items():
+            copy_file(source / name, destination / name)
+            if checksum(destination / name) != digest:
+                raise ValueError("Restore verification failed.")
+
+
+def pg_environment(dsn):
+    from psycopg.conninfo import conninfo_to_dict
+    names = {"host": "PGHOST", "port": "PGPORT", "dbname": "PGDATABASE", "user": "PGUSER",
+             "password": "PGPASSWORD", "sslmode": "PGSSLMODE", "sslrootcert": "PGSSLROOTCERT"}
+    args = conninfo_to_dict(dsn)
+    if set(args) - names.keys() or not all(args.get(key) for key in ("host", "dbname", "user")):
+        raise ValueError("Backup DSN requires explicit host, database and user, and supported libpq options.")
+    return {"PATH": os.defpath, **{names[k]: v for k,v in args.items()}}
+
+
+def pg_command(bin_dir, command, dsn, arguments):
+    process = subprocess.run([str(Path(bin_dir).resolve() / command), "--no-password", *arguments],
+                             env=pg_environment(dsn), capture_output=True, timeout=600)
+    if process.returncode:
+        raise ValueError(f"{command} failed with status {process.returncode}.")
+
+
+def backup_postgres(dsn, destination, bin_dir, *, attachments=None):
+    import psycopg
+    destination = Path(destination).absolute()
+    with new_target(destination), psycopg.connect(dsn) as con:
+        con.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        con.execute("SET LOCAL row_security=off")
+        token = con.execute("SELECT pg_export_snapshot()").fetchone()[0]
+        service = con.execute("SELECT service FROM public.livestock_migration WHERE version=1").fetchone()
+        if not service:
+            raise ValueError("The service migration receipt is missing.")
+        files = []
+        if service[0] == "herd":
+            for ident,raw in con.execute("SELECT id,result_json FROM public.core_facts WHERE kind='attachments'"):
+                if not attachments or str(UUID(ident)) != ident:
+                    raise ValueError("Core attachments require the explicit private media directory.")
+                folder = Path(attachments).absolute()
+                if folder.is_symlink() or destination.resolve().is_relative_to(folder.resolve()):
+                    raise ValueError("Invalid media or snapshot location.")
+                meta = json.loads(raw)
+                target = destination/"attachments"/ident
+                copy_file(folder/ident,target)
+                if target.stat().st_size != meta["size_bytes"] or checksum(target) != meta["sha256"]:
+                    raise ValueError("Attachment differs from its committed database fact.")
+                files.append(target)
+        dump = destination / "service.dump"
+        pg_command(bin_dir, "pg_dump", dsn, ["--format=custom", "--snapshot", token,"--file", str(dump)])
+        dump.chmod(0o600)
+        return write_manifest(destination, "postgres", [dump,*files])
+
+
+def restore_postgres(dsn, source, bin_dir, *, attachments=None):
+    import psycopg
+    source = Path(source).resolve(strict=True)
+    entries = validated_manifest(source, "postgres")
+    if "service.dump" not in entries:
+        raise ValueError("PostgreSQL backup lacks its dump.")
+    media = [name for name in entries if name.startswith("attachments/")]
+    if media and not attachments:
+        raise ValueError("Restore requires a new private media directory.")
+    with psycopg.connect(dsn) as con:
+        con.execute("SELECT pg_advisory_xact_lock(672150032)")
+        # Refuse nonempty targets across all user schemas, including stale migrations.
+        dirty = con.execute("""SELECT EXISTS(SELECT FROM pg_namespace WHERE nspname NOT LIKE 'pg_%'
+            AND nspname NOT IN ('information_schema','public')) OR
+            EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace) OR
+            EXISTS(SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace) OR
+            EXISTS(SELECT FROM pg_type WHERE typnamespace='public'::regnamespace)""").fetchone()[0]
+        if dirty:
+            raise ValueError("PostgreSQL restore requires an empty, separately provisioned database.")
+        directory = Path(attachments).absolute() if attachments else None
+        if directory and directory.resolve().is_relative_to(source):
+            raise ValueError("Restored attachments must be outside the snapshot.")
+        with new_target(directory) if directory else nullcontext():
+            for name in media:
+                target = directory / Path(name).name
+                copy_file(source/name,target)
+                if checksum(target) != entries[name]:
+                    raise ValueError("Restored attachment checksum failed.")
+            pg_command(bin_dir, "pg_restore", dsn, ["--exit-on-error", "--single-transaction", "--dbname",
+                                                   pg_environment(dsn)["PGDATABASE"], str(source / "service.dump")])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for command in ("backup", "restore"):
+        p = commands.add_parser(command)
+        p.add_argument("source", type=Path)
+        p.add_argument("destination", type=Path)
+    for command in ("pg-backup", "pg-restore"):
+        p = commands.add_parser(command)
+        p.add_argument("--dsn-file", type=Path, required=True)
+        p.add_argument("--bin-dir", type=Path, required=True)
+        p.add_argument("snapshot", type=Path)
+        p.add_argument("--attachments",type=Path)
+    args = parser.parse_args()
+    if args.command.startswith("pg-"):
+        function = backup_postgres if args.command == "pg-backup" else restore_postgres
+        from runtime import read_private_dsn
+        function(read_private_dsn(args.dsn_file), args.snapshot, args.bin_dir,attachments=args.attachments)
+    else:
+        (backup_sqlite if args.command == "backup" else restore_sqlite)(args.source, args.destination)
+
+
+if __name__ == "__main__":
+    main()

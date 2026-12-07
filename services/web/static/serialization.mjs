@@ -144,7 +144,7 @@ export function animalPayload(values) {
     birth = { mode, minimum_days, maximum_days, as_of, source: required(values.birth_source, "birth_source", "مصدر تقدير العمر", { maxLength: 500, rejectOther: true }) };
   }
   return {
-    tag: required(values.tag, "tag", "وسم الحيوان", { maxLength: 100, rejectOther: true, normalizedLimit: true }),
+    tag: nullable(values.tag, "tag", { maxLength: 100, rejectOther: true, normalizedLimit: true }),
     species: choice(values.species, ["cattle", "sheep", "goat"], "species"),
     sex: choice(values.sex, ["female", "male", "unknown"], "sex"),
     breed: nullable(values.breed, "breed", { maxLength: 160, rejectOther: true }), birth, dam_id: nullable(values.dam_id), sire_id: nullable(values.sire_id),
@@ -153,7 +153,10 @@ export function animalPayload(values) {
 
 export function weightPayload(values) {
   return { ...quantity(values), observed_at: localDateTimeToOffset(values.observed_at, "observed_at"),
-    method: required(values.method, "method", "طريقة القياس", { maxLength: 200, rejectOther: true }), source: required(values.source, "source", "مصدر القياس", { maxLength: 500, rejectOther: true }) };
+    method: required(values.method, "method", "طريقة القياس", { maxLength: 200, rejectOther: true }), source: required(values.source, "source", "مصدر القياس", { maxLength: 500, rejectOther: true }),
+    measurement_basis:choice(values.measurement_basis||'unknown',['measured','estimated','unknown'],'measurement_basis'),
+    purpose:values.purpose?choice(values.purpose,['routine','weaning','sale','other'],'purpose'):null,
+    calibration_ref:nullable(values.calibration_ref,'calibration_ref',{maxLength:500,rejectOther:true}) };
 }
 
 export function lotPayload(values) {
