@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "project_id": "livestock-standalone-v9",
+  "project_id": "livestock-standalone-v10",
   "stages": [
     {
       "id": "python",

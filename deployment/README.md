@@ -1,9 +1,9 @@
-# Livestock v9 container profiles
+# Livestock v10 container profiles
 
 Run the following commands at the source root. The verified Python base image digest is in the Dockerfile. The image installs the v5 pinned runtime closure and the v6 PostgreSQL/OIDC additions. The host needs a local Docker Engine and Compose to build and run the services. Actual Compose configuration validation and native application execution are recorded separately.
 
-v9 retains the existing Compose project name (`livestock-v6-local`) and volume names
-to preserve upgrade identity; service build images use v9 tags. Do not remove volumes
+v10 retains the existing Compose project name (`livestock-v6-local`) and volume names
+to preserve upgrade identity; service build images use v10 tags. Do not remove volumes
 to upgrade. The native runtime also retains browser storage identities. The current
 qualification report is explicit about whether these images actually ran.
 

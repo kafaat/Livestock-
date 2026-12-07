@@ -22,9 +22,9 @@ Tests must prove user behavior/invariants, not merely inspect implementation tex
 
 ## Current continuation
 
-The v9 work continues verified v8 commit
-`ce3c435de89aeaa36226eb58cf225c486adcb155`. Read
-`docs/IMPLEMENTATION_PLAN_v9.md` for current ownership and invariants. Preserve
+The v10 work continues verified v9 commit
+`6c9ce19edc9176feac730590904dc4d1ca0a09d7`. Read
+`docs/IMPLEMENTATION_PLAN_v10.md` for current ownership and invariants. Preserve
 earlier frozen source and evidence. The final gate runs the full catalog on a
 fresh immutable source copy; per-slice results do not replace that gate.
 

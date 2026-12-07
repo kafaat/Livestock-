@@ -10,6 +10,7 @@ import shutil
 import sqlite3
 import stat
 import subprocess
+import tempfile
 from uuid import UUID
 
 
@@ -237,36 +238,107 @@ def backup_postgres(dsn, destination, bin_dir, *, attachments=None):
         return write_manifest(destination, "postgres", [dump,*files])
 
 
+PG_RESTORE_GUARD = """
+SELECT pg_catalog.pg_advisory_xact_lock(672150032);
+DO $livestock_restore_guard$
+BEGIN
+    IF EXISTS(SELECT FROM pg_catalog.pg_namespace WHERE left(nspname,3)<>'pg_'
+              AND nspname NOT IN ('information_schema','public')) OR
+       EXISTS(SELECT FROM pg_catalog.pg_class WHERE relnamespace='public'::regnamespace) OR
+       EXISTS(SELECT FROM pg_catalog.pg_proc WHERE pronamespace='public'::regnamespace) OR
+       EXISTS(SELECT FROM pg_catalog.pg_type WHERE typnamespace='public'::regnamespace) THEN
+        RAISE EXCEPTION 'PostgreSQL restore requires an empty, separately provisioned database.';
+    END IF;
+END
+$livestock_restore_guard$;
+"""
+
+
+PG_RESTORE_MEDIA_CHECK = """
+SET LOCAL row_security=off;
+DO $livestock_restore_media$
+DECLARE
+    service_name text;
+BEGIN
+    SELECT service INTO service_name FROM public.livestock_migration WHERE version=1;
+    IF service_name IS NULL THEN
+        RAISE EXCEPTION 'The restored service migration receipt is missing.';
+    END IF;
+    IF service_name='herd' THEN
+        IF EXISTS(
+            SELECT 1 FROM (
+                SELECT id,result_json::jsonb AS metadata FROM public.core_facts WHERE kind='attachments'
+            ) AS fact LEFT JOIN pg_temp.livestock_restore_media AS media ON media.id=fact.id
+            WHERE fact.id::uuid::text<>fact.id
+               OR jsonb_typeof(fact.metadata) IS DISTINCT FROM 'object'
+               OR fact.metadata->>'id' IS DISTINCT FROM fact.id
+               OR jsonb_typeof(fact.metadata->'size_bytes') IS DISTINCT FROM 'number'
+               OR (fact.metadata->>'size_bytes') !~ '^[1-9][0-9]*$'
+               OR jsonb_typeof(fact.metadata->'sha256') IS DISTINCT FROM 'string'
+               OR (fact.metadata->>'sha256') !~ '^[0-9a-f]{64}$'
+               OR media.id IS NULL
+               OR (fact.metadata->>'size_bytes')::numeric IS DISTINCT FROM media.size_bytes::numeric
+               OR fact.metadata->>'sha256' IS DISTINCT FROM media.sha256
+        ) OR EXISTS(
+            SELECT 1 FROM pg_temp.livestock_restore_media AS media
+            WHERE NOT EXISTS(SELECT FROM public.core_facts AS fact
+                             WHERE fact.kind='attachments' AND fact.id=media.id)
+        ) THEN
+            RAISE EXCEPTION 'Restored attachments differ from committed Core metadata.';
+        END IF;
+    ELSIF EXISTS(SELECT FROM pg_temp.livestock_restore_media) THEN
+        RAISE EXCEPTION 'A non-Core service snapshot cannot contain Core attachments.';
+    END IF;
+END
+$livestock_restore_media$;
+"""
+
+
 def restore_postgres(dsn, source, bin_dir, *, attachments=None):
-    import psycopg
+    from psycopg import sql
     source = Path(source).resolve(strict=True)
+    for command in ("pg_restore", "psql"):
+        executable = Path(bin_dir).resolve() / command
+        if not executable.is_file() or not os.access(executable, os.X_OK):
+            raise ValueError(f"PostgreSQL restore requires executable {command} in the supplied bin directory.")
     entries = validated_manifest(source, "postgres")
     if "service.dump" not in entries:
         raise ValueError("PostgreSQL backup lacks its dump.")
     media = [name for name in entries if name.startswith("attachments/")]
     if media and not attachments:
         raise ValueError("Restore requires a new private media directory.")
-    with psycopg.connect(dsn) as con:
-        con.execute("SELECT pg_advisory_xact_lock(672150032)")
-        # Refuse nonempty targets across all user schemas, including stale migrations.
-        dirty = con.execute("""SELECT EXISTS(SELECT FROM pg_namespace WHERE nspname NOT LIKE 'pg_%'
-            AND nspname NOT IN ('information_schema','public')) OR
-            EXISTS(SELECT FROM pg_class WHERE relnamespace='public'::regnamespace) OR
-            EXISTS(SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace) OR
-            EXISTS(SELECT FROM pg_type WHERE typnamespace='public'::regnamespace)""").fetchone()[0]
-        if dirty:
-            raise ValueError("PostgreSQL restore requires an empty, separately provisioned database.")
-        directory = Path(attachments).absolute() if attachments else None
-        if directory and directory.resolve().is_relative_to(source):
-            raise ValueError("Restored attachments must be outside the snapshot.")
-        with new_target(directory) if directory else nullcontext():
-            for name in media:
-                target = directory / Path(name).name
-                copy_file(source/name,target)
-                if checksum(target) != entries[name]:
-                    raise ValueError("Restored attachment checksum failed.")
-            pg_command(bin_dir, "pg_restore", dsn, ["--exit-on-error", "--single-transaction", "--dbname",
-                                                   pg_environment(dsn)["PGDATABASE"], str(source / "service.dump")])
+    directory = Path(attachments).absolute() if attachments else None
+    if directory and directory.resolve().is_relative_to(source):
+        raise ValueError("Restored attachments must be outside the snapshot.")
+    with new_target(directory) if directory else nullcontext():
+        captured_media = []
+        for name in media:
+            target = directory / Path(name).name
+            copy_file(source/name,target)
+            actual_hash = checksum(target)
+            if actual_hash != entries[name]:
+                raise ValueError("Restored attachment checksum failed.")
+            captured_media.append((target.name, target.stat().st_size, actual_hash))
+        # Render only: pg_restore must not connect, start a transaction or commit.
+        # One psql transaction owns the empty-target lock, DDL/data and media check.
+        # ON_ERROR_STOP rolls that transaction back before new_target removes media.
+        with tempfile.TemporaryDirectory(prefix="livestock-pg-restore-") as temporary:
+            private = Path(temporary)
+            dump_sql, guard_sql, verify_sql = (private/name for name in ("restore.sql", "guard.sql", "verify.sql"))
+            dump_sql.touch(mode=0o600)
+            pg_command(bin_dir, "pg_restore", dsn, ["--exit-on-error", "--file", str(dump_sql),
+                                                   str(source / "service.dump")])
+            check = "CREATE TEMP TABLE livestock_restore_media(id text PRIMARY KEY, size_bytes bigint, sha256 text) ON COMMIT DROP;\n"
+            if captured_media:
+                values = sql.SQL(",").join(sql.SQL("({},{},{})").format(*(sql.Literal(value) for value in row))
+                                           for row in captured_media)
+                check += sql.SQL("INSERT INTO pg_temp.livestock_restore_media VALUES {};\n").format(values).as_string()
+            for path, content in ((guard_sql, PG_RESTORE_GUARD), (verify_sql, check + PG_RESTORE_MEDIA_CHECK)):
+                descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                with os.fdopen(descriptor, "w") as stream:
+                    stream.write(content)
+            pg_command(bin_dir, "psql", dsn, ["-X", "--single-transaction", "--set=ON_ERROR_STOP=1",
+                "--file", str(guard_sql), "--file", str(dump_sql), "--file", str(verify_sql)])
 
 
 def main():

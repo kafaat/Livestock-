@@ -53,7 +53,7 @@ jobs:
             sudo apt-get install -y postgresql-16
           fi
           pg_bin=/usr/lib/postgresql/16/bin
-          for tool in pg_ctl initdb postgres pg_dump pg_restore; do test -x "$pg_bin/$tool"; done
+          for tool in pg_ctl initdb postgres pg_dump pg_restore psql; do test -x "$pg_bin/$tool"; done
           python -m playwright install --with-deps chromium
           chromium_bin=$(python - <<'PY'
           from playwright.sync_api import sync_playwright
@@ -128,18 +128,33 @@ jobs:
           sha256sum --check --quiet "$RUNNER_TEMP/compose-evidence/source-files.sha256" || status=1
           cd "$RUNNER_TEMP/compose-evidence"
           find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
-          for receipt in source.txt source-files.sha256 engine.txt initial.json recreated.json http-witness.json http-initial.json http-recreated.json comparison.json cleanup.json; do
+          for receipt in source.txt source-files.sha256 execution-context.json build-source.json engine.txt initial.json recreated.json http-witness.json http-initial.json http-recreated.json comparison.json cleanup.json result.json; do
             test -s "$receipt" || status=1
           done
           python3 - <<'PY' || status=1
+          import hashlib
           import json
+          import os
           from pathlib import Path
           cleanup = json.loads(Path("cleanup.json").read_text())
           comparison = json.loads(Path("comparison.json").read_text())
+          context = json.loads(Path("execution-context.json").read_text())
+          build_source = json.loads(Path("build-source.json").read_text())
+          result = json.loads(Path("result.json").read_text())
           if (cleanup["exit_code"] != 0 or not cleanup["engine_executed"]
                   or not cleanup["fixture_and_project_cleanup_succeeded"]
                   or comparison["recreated_containers"] != 6 or comparison["preserved_named_volumes"] != 5
-                  or not comparison["same_images"] or not comparison["original_http_receipt_verified"]):
+                  or not comparison["same_images"] or not comparison["original_http_receipt_verified"]
+                  or not comparison["original_attachment_metadata_and_content_verified"]
+                  or context["execution_context"] != "github_actions"
+                  or context["source_commit"] != os.environ["GITHUB_SHA"]
+                  or build_source["source_commit"] != context["source_commit"]
+                  or build_source["source_tree"] != context["source_tree"]
+                  or build_source["materialized_from"] != "git_commit_objects"
+                  or build_source["worktree_ignored_inputs_included"]
+                  or build_source["source_manifest_sha256"] != hashlib.sha256(Path("source-files.sha256").read_bytes()).hexdigest()
+                  or result["status"] != "PASSED" or not result["docker_accepted"]
+                  or result["source_commit"] != context["source_commit"] or result["source_tree"] != context["source_tree"]):
               raise SystemExit("The complete Compose receipt set did not pass")
           PY
           exit "$status"
