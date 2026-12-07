@@ -1,8 +1,8 @@
-# Livestock v6 implementation contract — 7 December 2026
+# Livestock v7 implementation contract — 7 December 2026
 
 The accepted specification is under docs/spec (26 scope areas, 40 acceptance groups).
-This source extends verified v5; it does not copy SAHOOL, Navari or Rancher code.
-Current evidence boundaries are in docs/ACCEPTANCE_STATUS_v6.csv and the release report.
+This source extends verified v6; it does not copy SAHOOL, Navari or Rancher code.
+Current evidence boundaries are in docs/ACCEPTANCE_STATUS_v7.csv and the release report.
 
 ## Owners and runtime
 
@@ -79,6 +79,27 @@ policy/version/basis and exact minor units. Later cost corrections restate their
 originating expense period consistently with reversed revenue. Unknown-origin
 corrections are disclosed and suppress an unsupported contribution claim.
 
+Milk sessions and their dispositions have an explicit aggregate version. Corrections
+append immutable facts and retain original amounts. Their reconciliation never
+silently adds legacy observations or combines individual/group/tank measurements.
+The milk cost denominator is the effective production quantity in that session,
+unit, period, species and activity. Its center must be that session. Cost is a
+documented allocation, not proof of total production cost, sale or cash collection.
+
+Growth cost uses independently authorized Core weights and Supply interval evidence.
+It requires measured comparable weights, positive gain, complete non-overlapping
+feed coverage, measured consumption/DM and synchronized committed expense sources.
+Unknown, estimated, partial or corrected inputs suppress unsupported ratios. The
+operational report keeps competing/expired known plan dimensions while validating
+attribution; presentation filters cannot hide ambiguity or reclassify invalid plan
+costs as a generic center. Currencies and measurement denominators remain separate.
+
+Pregnancy examinations, expected dates and confirmed births are separate facts.
+No species gestation constant or automatic diagnosis creates reproductive evidence.
+The deterministic Arabic explainer reads only fixed, admitted topics with live
+authorization. It validates farm/resource/period/basis, cites scoped owner records,
+and writes nothing. It does not invoke a generative model or external provider.
+
 ## Offline behavior
 
 IndexedDB commits an intent before HTTP send. Explicit retry retains key/body;
@@ -90,8 +111,8 @@ The optional read vault encrypts admitted fetched JSON using AES-GCM with a loca
 PBKDF2-derived key retained only in memory. Unlocking establishes an offline view,
 not a server session. Drafts remain unsent even if connectivity returns; a real
 login/current server authorization is required before replay. Current verified
-farms/permissions prune carried reads. Shared resources and SAHOOL context require
-live authority and are not served from the vault. CacheStorage holds the public
+farms/permissions prune carried reads. Shared resources, evidence explanations and
+SAHOOL context require live authority and are not served from the vault. CacheStorage holds the public
 shell only. Browser storage is not a server backup or a guarantee against deletion.
 
 ## Qualification boundaries

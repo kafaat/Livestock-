@@ -663,6 +663,17 @@
             "title": "Recorded By",
             "type": "string"
           },
+          "reproduction_event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reproduction Event Id"
+          },
           "sire_id": {
             "anyOf": [
               {
@@ -726,6 +737,19 @@
             "minimum": 1.0,
             "title": "Offspring Count",
             "type": "integer"
+          },
+          "reproduction_event_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reproduction Event Id"
           },
           "sire_id": {
             "anyOf": [
@@ -1576,6 +1600,140 @@
           "state"
         ],
         "title": "DryOffPlan",
+        "type": "object"
+      },
+      "EffectiveMilkDisposition": {
+        "additionalProperties": false,
+        "properties": {
+          "correction_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Correction Ids",
+            "type": "array"
+          },
+          "disposition": {
+            "enum": [
+              "excluded",
+              "calf_internal",
+              "delivered",
+              "sold"
+            ],
+            "title": "Disposition",
+            "type": "string"
+          },
+          "effective_quantity": {
+            "title": "Effective Quantity",
+            "type": "string"
+          },
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "health_decision_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Decision Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "release_status": {
+            "enum": [
+              "undetermined",
+              "referenced_human_hold",
+              "referenced_human_release"
+            ],
+            "title": "Release Status",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version",
+          "disposition",
+          "quantity",
+          "unit",
+          "occurred_at",
+          "source",
+          "reference",
+          "reason",
+          "id",
+          "farm_id",
+          "version",
+          "recorded_at",
+          "recorded_by",
+          "session_id",
+          "release_status",
+          "effective_quantity",
+          "correction_ids"
+        ],
+        "title": "EffectiveMilkDisposition",
         "type": "object"
       },
       "EndLactation": {
@@ -3931,6 +4089,778 @@
         "title": "Milk",
         "type": "object"
       },
+      "MilkCorrection-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "corrected_at": {
+            "title": "Corrected At",
+            "type": "string"
+          },
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "quantity": {
+            "pattern": "^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "target_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "enum": [
+              "production",
+              "disposition"
+            ],
+            "title": "Target Type",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "target_type",
+          "target_id",
+          "quantity",
+          "unit",
+          "corrected_at",
+          "source",
+          "reference",
+          "reason"
+        ],
+        "title": "MilkCorrection",
+        "type": "object"
+      },
+      "MilkCorrection-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "corrected_at": {
+            "title": "Corrected At",
+            "type": "string"
+          },
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "previous_correction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Correction Id"
+          },
+          "previous_quantity": {
+            "title": "Previous Quantity",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "target_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "enum": [
+              "production",
+              "disposition"
+            ],
+            "title": "Target Type",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version",
+          "target_type",
+          "target_id",
+          "quantity",
+          "unit",
+          "corrected_at",
+          "source",
+          "reference",
+          "reason",
+          "id",
+          "farm_id",
+          "version",
+          "recorded_at",
+          "recorded_by",
+          "session_id",
+          "previous_quantity",
+          "previous_correction_id"
+        ],
+        "title": "MilkCorrection",
+        "type": "object"
+      },
+      "MilkCostEvidence": {
+        "properties": {
+          "correction_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Correction Ids",
+            "type": "array"
+          },
+          "disposition_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Disposition Ids",
+            "type": "array"
+          },
+          "producer": {
+            "const": "livestock-core",
+            "title": "Producer",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "session_version": {
+            "title": "Session Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "producer",
+          "session_id",
+          "session_version",
+          "disposition_ids",
+          "correction_ids"
+        ],
+        "title": "MilkCostEvidence",
+        "type": "object"
+      },
+      "MilkDisposition-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "disposition": {
+            "enum": [
+              "excluded",
+              "calf_internal",
+              "delivered",
+              "sold"
+            ],
+            "title": "Disposition",
+            "type": "string"
+          },
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "health_decision_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Decision Id"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "disposition",
+          "quantity",
+          "unit",
+          "occurred_at",
+          "source",
+          "reference",
+          "reason"
+        ],
+        "title": "MilkDisposition",
+        "type": "object"
+      },
+      "MilkDisposition-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "disposition": {
+            "enum": [
+              "excluded",
+              "calf_internal",
+              "delivered",
+              "sold"
+            ],
+            "title": "Disposition",
+            "type": "string"
+          },
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "health_decision_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Decision Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "release_status": {
+            "enum": [
+              "undetermined",
+              "referenced_human_hold",
+              "referenced_human_release"
+            ],
+            "title": "Release Status",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version",
+          "disposition",
+          "quantity",
+          "unit",
+          "occurred_at",
+          "source",
+          "reference",
+          "reason",
+          "id",
+          "farm_id",
+          "version",
+          "recorded_at",
+          "recorded_by",
+          "session_id",
+          "release_status"
+        ],
+        "title": "MilkDisposition",
+        "type": "object"
+      },
+      "MilkReconciliation": {
+        "properties": {
+          "accounted_quantity": {
+            "title": "Accounted Quantity",
+            "type": "string"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/MilkCorrection-Output"
+            },
+            "title": "Corrections",
+            "type": "array"
+          },
+          "cost_evidence_ref": {
+            "$ref": "#/components/schemas/MilkCostEvidence"
+          },
+          "dispositions": {
+            "items": {
+              "$ref": "#/components/schemas/EffectiveMilkDisposition"
+            },
+            "title": "Dispositions",
+            "type": "array"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "legacy_observations": {
+            "const": "not_included",
+            "title": "Legacy Observations",
+            "type": "string"
+          },
+          "produced_quantity": {
+            "title": "Produced Quantity",
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/MilkSession-Output"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          },
+          "unaccounted_quantity": {
+            "title": "Unaccounted Quantity",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_id",
+          "farm_id",
+          "session",
+          "version",
+          "unit",
+          "produced_quantity",
+          "accounted_quantity",
+          "unaccounted_quantity",
+          "complete",
+          "dispositions",
+          "corrections",
+          "legacy_observations",
+          "cost_evidence_ref"
+        ],
+        "title": "MilkReconciliation",
+        "type": "object"
+      },
+      "MilkSession-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "enum": [
+              "dairy",
+              "meat",
+              "breeding",
+              "calf_rearing",
+              "fattening",
+              "maintenance",
+              "mixed"
+            ],
+            "title": "Activity",
+            "type": "string"
+          },
+          "calibration_ref": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Ref"
+          },
+          "interval_end": {
+            "title": "Interval End",
+            "type": "string"
+          },
+          "interval_start": {
+            "title": "Interval Start",
+            "type": "string"
+          },
+          "lactation_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lactation Id"
+          },
+          "level": {
+            "enum": [
+              "individual",
+              "group",
+              "tank"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "session_ref": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Session Ref",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "species": {
+            "enum": [
+              "cattle",
+              "goat",
+              "sheep"
+            ],
+            "title": "Species",
+            "type": "string"
+          },
+          "subject_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_ref",
+          "level",
+          "subject_id",
+          "species",
+          "activity",
+          "quantity",
+          "unit",
+          "interval_start",
+          "interval_end",
+          "source"
+        ],
+        "title": "MilkSession",
+        "type": "object"
+      },
+      "MilkSession-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "enum": [
+              "dairy",
+              "meat",
+              "breeding",
+              "calf_rearing",
+              "fattening",
+              "maintenance",
+              "mixed"
+            ],
+            "title": "Activity",
+            "type": "string"
+          },
+          "calibration_ref": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibration Ref"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "interval_end": {
+            "title": "Interval End",
+            "type": "string"
+          },
+          "interval_start": {
+            "title": "Interval Start",
+            "type": "string"
+          },
+          "lactation_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lactation Id"
+          },
+          "level": {
+            "enum": [
+              "individual",
+              "group",
+              "tank"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?:0|[1-9][0-9]{0,15})(?:\\.[0-9]{1,6})?$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "session_ref": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Session Ref",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "species": {
+            "enum": [
+              "cattle",
+              "goat",
+              "sheep"
+            ],
+            "title": "Species",
+            "type": "string"
+          },
+          "subject_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "kg",
+              "L"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "session_ref",
+          "level",
+          "subject_id",
+          "species",
+          "activity",
+          "quantity",
+          "unit",
+          "interval_start",
+          "interval_end",
+          "source",
+          "id",
+          "farm_id",
+          "version",
+          "recorded_at",
+          "recorded_by"
+        ],
+        "title": "MilkSession",
+        "type": "object"
+      },
       "Move": {
         "additionalProperties": false,
         "properties": {
@@ -4600,6 +5530,22 @@
           "items"
         ],
         "title": "Page[Lactation]",
+        "type": "object"
+      },
+      "Page_MilkSession_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MilkSession-Output"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[MilkSession]",
         "type": "object"
       },
       "Page_Milk_": {
@@ -5325,10 +6271,53 @@
             "title": "Description",
             "type": "string"
           },
+          "exam_method": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Method"
+          },
+          "exam_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "positive",
+                  "negative",
+                  "inconclusive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Result"
+          },
+          "expected_birth_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Birth At"
+          },
           "kind": {
             "enum": [
               "mating",
+              "insemination",
               "pregnancy",
+              "pregnancy_exam",
+              "expected_birth",
               "weaning"
             ],
             "title": "Kind",
@@ -5350,6 +6339,45 @@
           "occurred_at": {
             "title": "Occurred At",
             "type": "string"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "related_event_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Related Event Id"
+          },
+          "semen_ref": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semen Ref"
           },
           "source": {
             "maxLength": 500,
@@ -5383,6 +6411,46 @@
             "title": "Description",
             "type": "string"
           },
+          "exam_method": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Method"
+          },
+          "exam_result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "positive",
+                  "negative",
+                  "inconclusive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Result"
+          },
+          "expected_birth_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Birth At"
+          },
           "farm_id": {
             "title": "Farm Id",
             "type": "string"
@@ -5394,7 +6462,10 @@
           "kind": {
             "enum": [
               "mating",
+              "insemination",
               "pregnancy",
+              "pregnancy_exam",
+              "expected_birth",
               "weaning"
             ],
             "title": "Kind",
@@ -5425,11 +6496,66 @@
             "title": "Recorded By",
             "type": "string"
           },
+          "reference": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "related_event_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "minLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Related Event Id"
+          },
+          "semen_ref": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semen Ref"
+          },
           "source": {
             "maxLength": 500,
             "minLength": 1,
             "title": "Source",
             "type": "string"
+          },
+          "species": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cattle",
+                  "goat",
+                  "sheep"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Species"
           },
           "version": {
             "title": "Version",
@@ -5449,6 +6575,69 @@
           "recorded_by"
         ],
         "title": "Reproduction",
+        "type": "object"
+      },
+      "ReproductionSummary": {
+        "properties": {
+          "animal_id": {
+            "title": "Animal Id",
+            "type": "string"
+          },
+          "confirmed_births": {
+            "items": {
+              "$ref": "#/components/schemas/Birth"
+            },
+            "title": "Confirmed Births",
+            "type": "array"
+          },
+          "exam_status": {
+            "enum": [
+              "not_recorded",
+              "recorded",
+              "conflicting"
+            ],
+            "title": "Exam Status",
+            "type": "string"
+          },
+          "expected_births": {
+            "items": {
+              "$ref": "#/components/schemas/Reproduction-Output"
+            },
+            "title": "Expected Births",
+            "type": "array"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "latest_exam": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reproduction-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_exams": {
+            "items": {
+              "$ref": "#/components/schemas/Reproduction-Output"
+            },
+            "title": "Latest Exams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "animal_id",
+          "farm_id",
+          "exam_status",
+          "latest_exam",
+          "latest_exams",
+          "expected_births",
+          "confirmed_births"
+        ],
+        "title": "ReproductionSummary",
         "type": "object"
       },
       "Revocation": {
@@ -6897,7 +8086,7 @@
   },
   "info": {
     "title": "Livestock Core",
-    "version": "6.0.0"
+    "version": "7.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -7541,6 +8730,55 @@
           }
         },
         "summary": "Lifecycle.Changed"
+      }
+    },
+    "/v1/farms/{farm_id}/animals/{resource_id}/reproduction-summary": {
+      "get": {
+        "operationId": "reproduction_summary_v1_farms__farm_id__animals__resource_id__reproduction_summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReproductionSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reproduction Summary"
       }
     },
     "/v1/farms/{farm_id}/attachments": {
@@ -10447,6 +11685,313 @@
           }
         },
         "summary": "Milk.Quality.Recorded"
+      }
+    },
+    "/v1/farms/{farm_id}/milk/sessions": {
+      "get": {
+        "operationId": "milk_sessions_list_v1_farms__farm_id__milk_sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MilkSession_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Milk/Sessions.List"
+      },
+      "post": {
+        "operationId": "milk_session_recorded_v1_farms__farm_id__milk_sessions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilkSession-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkSession-Output"
+                }
+              }
+            },
+            "description": "Original receipt replayed"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkSession-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Milk.Session.Recorded"
+      }
+    },
+    "/v1/farms/{farm_id}/milk/sessions/{resource_id}/corrections": {
+      "post": {
+        "operationId": "milk_session_corrected_v1_farms__farm_id__milk_sessions__resource_id__corrections_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilkCorrection-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkCorrection-Output"
+                }
+              }
+            },
+            "description": "Original receipt replayed"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkCorrection-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Milk.Session.Corrected"
+      }
+    },
+    "/v1/farms/{farm_id}/milk/sessions/{resource_id}/dispositions": {
+      "post": {
+        "operationId": "milk_disposition_recorded_v1_farms__farm_id__milk_sessions__resource_id__dispositions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MilkDisposition-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkDisposition-Output"
+                }
+              }
+            },
+            "description": "Original receipt replayed"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkDisposition-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Milk.Disposition.Recorded"
+      }
+    },
+    "/v1/farms/{farm_id}/milk/sessions/{resource_id}/reconciliation": {
+      "get": {
+        "operationId": "milk_reconciliation_v1_farms__farm_id__milk_sessions__resource_id__reconciliation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilkReconciliation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Milk Reconciliation"
       }
     },
     "/v1/farms/{farm_id}/outbox": {

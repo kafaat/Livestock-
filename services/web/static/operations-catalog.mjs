@@ -49,8 +49,12 @@ export const operationActions=[
   action('supply-feeding','تسجيل تقديم العلف وبقاياه','nutrition','/feedings',[
     f('ration_id','معرّف العليقة'),f('ration_version','إصدار الوصفة','integer'),opt('animal_id','حيوان واحد','animal'),opt('group_id','أو مجموعة','group'),at,
     select('activity','النشاط',activities),select('unit','الوحدة',units),
-    ...[['planned','الكمية المخططة'],['provided','الكمية المقدّمة'],['leftover','الباقي المقاس'],['waste','الفاقد المقاس']].map(([n,l])=>opt(n,l,'decimal',{help:'الفراغ يعني غير معلوم. اكتب صفرًا فقط إذا جرى القياس وكانت النتيجة صفرًا.'}))
-  ],'operations.write'),
+    ...[['planned','الكمية المخططة'],['provided','الكمية المقدّمة'],['leftover','الباقي المقاس'],['waste','الفاقد المقاس']].map(([n,l])=>opt(n,l,'decimal',{help:'الفراغ يعني غير معلوم. اكتب صفرًا فقط إذا جرى القياس وكانت النتيجة صفرًا.'})),
+    opt('interval_start','بداية فترة القياس عند توثيق تكلفة النمو','datetime'),opt('interval_end','نهاية فترة القياس','datetime'),
+    opt('source','مرجع دليل القياس للفترة'),select('measurement_basis','أساس قياس التغذية',[['measured_mass_balance','قياسات المقدّم والباقي والفاقد'],['estimated','تقديري'],['unknown','غير معلوم']],false),
+    select('coverage','تغطية الفترة',[['complete_interval','توثيق الفترة كاملة'],['partial','جزئية'],['unknown','غير معلومة']],false),
+    opt('linked_issues','وقائع الصرف الموثقة لهذه التغذية','array',{fields:[f('issue_id','معرّف واقعة الصرف')]})
+  ],'operations.write',{build:({linked_issues,...body})=>({...body,...(linked_issues?.length?{feed_issue_ids:linked_issues.map(row=>row.issue_id)}:{})})}),
   action('supply-movement','تسجيل مرتجع أو فاقد أو تسوية','nutrition','/feed-lots/{$lot_id}/movements',[
     f('$lot_id','معرّف دفعة العلف'),select('kind','نوع الحركة',[['return','مرتجع من صرف سابق'],['waste','فاقد من المخزون'],['adjustment','تسوية موثّقة']]),
     select('direction','اتجاه التسوية فقط',[['increase','زيادة'],['decrease','نقص']],false),f('quantity','الكمية','decimal'),select('unit','الوحدة',units),

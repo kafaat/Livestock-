@@ -1,13 +1,14 @@
 /** Arabic structured domain forms and evidence readers, backed by admitted BFF routes. */
 import {coreActions,coreCollections} from './core-catalog.mjs';
 import {operationActions,operationCollections} from './operations-catalog.mjs';
+import {completionActions,completionCollections} from './completion-catalog.mjs';
 import {element,button,table,empty,speciesNames} from './ui.mjs';
 import {InputError,asciiDigits,calendarDate,localDateTimeToOffset} from './serialization.mjs';
 import {friendlyError} from './api.mjs';
 
-export const domainPages={groups:'المجموعات والجرد',records:'الحياة والصحة',milk:'الحليب والجودة',nutrition:'التغذية والمخزون',grazing:'المراعي والعمل',tracking:'الرصد والمواقع',finance:'المال والتغطية',evidence:'الأدلة والمرفقات',sync:'تسليم الأحداث',sharing:'المشاركة المحددة'};
-export const actions=[...coreActions,...operationActions];
-export const collections=[...coreCollections,...operationCollections];
+export const domainPages={groups:'المجموعات والجرد',records:'الحياة والصحة',milk:'الحليب والجودة',nutrition:'التغذية والمخزون',grazing:'المراعي والعمل',tracking:'الرصد والمواقع',finance:'المال والتغطية',evidence:'الأدلة والمرفقات',sync:'تسليم الأحداث',sharing:'المشاركة المحددة',assistant:'تفسير الأدلة'};
+export const actions=[...coreActions,...operationActions,...completionActions];
+export const collections=[...coreCollections,...operationCollections,...completionCollections];
 const allowed=(item,ctx)=>ctx.can(item.permission)&&(item.permissions||[]).every(permission=>ctx.can(permission));
 const labels={id:'معرّف السجل',animal_id:'الحيوان',farm_id:'المزرعة',version:'الإصدار',recorded_at:'وقت التسجيل',recorded_by:'المسجل',
   occurred_at:'وقت الواقعة',observed_at:'وقت الرصد',effective_at:'وقت السريان',source:'المصدر',source_reference:'مرجع المصدر',
@@ -23,12 +24,35 @@ const labels={id:'معرّف السجل',animal_id:'الحيوان',farm_id:'ا�
   acquisition_cost:'تكلفة الشراء',feed_expense:'مصروف العلف',by_currency:'حسب العملة',by_species_activity:'حسب النوع والنشاط',
   source_generated_at:'وقت إنشاء حزمة المصدر',fetched_at:'وقت القراءة من المصدر',stale:'نسخة قديمة',context:'السياق',
   produced:'منتج',excluded:'مستبعد',calf_internal:'استخدام داخلي',disposition:'التصرف المسجل',unit:'الوحدة',quantity:'الكمية',
-  sha256:'بصمة الملف',size_bytes:'حجم الملف بالبايت',media_type:'نوع الملف',resource_type:'نوع السجل',resource_id:'معرّف السجل المرتبط'};
+  sha256:'بصمة الملف',size_bytes:'حجم الملف بالبايت',media_type:'نوع الملف',resource_type:'نوع السجل',resource_id:'معرّف السجل المرتبط',
+  accounted_quantity:'الكمية الموزعة على التصرفات',unaccounted_quantity:'الكمية غير المفسرة',produced_quantity:'كمية الإنتاج المصححة',
+  effective_quantity:'الكمية بعد التصحيح',original_quantity:'الكمية الأصلية',corrections:'التصحيحات',reconciliation_status:'حالة المصالحة',
+  gain_kg:'الزيادة في الوزن بالكيلوغرام',cost_per_kg_gain:'تكلفة العلف الموثقة لكل كغ نمو',documented_feed_expense:'مصروف العلف الموثق',
+  consumed_kg:'الاستهلاك وفق القياسات',consumed_dm_kg:'المادة الجافة المستهلكة',feed_conversion_dm_kg_per_kg_gain:'كغ مادة جافة لكل كغ نمو',
+  denominator:'مقام المؤشر',provenance:'مراجع الأدلة',reasons:'أسباب عدم الحسم',missing_intervals:'الفترات الناقصة',overlapping_intervals:'الفترات المتداخلة',
+  exam_status:'حالة دليل فحص الحمل',latest_exam:'آخر فحص مسجل',expected_births:'مواعيد ولادة متوقعة',confirmed_births:'ولادات مؤكدة',
+  latest_exams:'الفحوص المتزامنة',record_id:'معرّف السجل',session_id:'معرّف جلسة الحليب',
+  documented_session_cost:'تكلفة الجلسة الموثقة',allocated_cost_as_recorded:'التكلفة المخصصة عند التسجيل',cost_per_unit:'التكلفة الموثقة للوحدة',
+  excluded_quantity:'كمية الحليب المستبعدة',calf_internal_quantity:'كمية الاستخدام الداخلي',excluded_milk_cost:'تكلفة الحليب المستبعد',
+  calf_internal_cost:'تكلفة الحليب للاستخدام الداخلي',unaccounted_disposition_cost:'تكلفة الكمية غير المفسرة',by_disposition:'حسب التصرف النهائي',
+  dispositions_complete:'اكتمال توزيع كمية الجلسة',complete_production_costs_verified:'توثيق جميع تكاليف الإنتاج',
+  net_profit:'صافي الربح',cost_scope:'نطاق التكلفة المحتسبة',measurement_level:'مستوى القياس',animal_count:'عدد الحيوانات في المقام',
+  plans:'خطط الرعي',plan_id:'معرّف الخطة',execution:'أدلة التنفيذ',completed_tasks:'المهام المسجلة كمكتملة',
+  actual_grazing_duration_seconds:'مدة الرعي المرصودة بالثواني',missing_inputs:'المراجع المفقودة',missing_evidence:'أدلة لم تسجل',
+  allocation_ids:'مراجع تخصيص التكلفة',allocation_reviews:'تخصيصات تحتاج مراجعة',execution_ids:'مراجع تنفيذ المهام',
+  direct_expense:'مصروف مباشر',allocated_expense:'مصروف مخصص',unattributed_expense:'مصروف بلا إسناد مؤهل',documented_expense:'إجمالي المصروف الموثق',
+  feeding_by_species_activity:'التغذية حسب النوع والنشاط',costs_by_species_activity:'التكلفة حسب النوع والنشاط',expense_sources:'مراجع المصروف',
+  session_version:'إصدار مصالحة الجلسة',milk_correction_ids:'مراجع تصحيح الحليب',source_correction_ids:'مراجع تصحيح المصروف'};
 const values={goat:'ماعز',sheep:'أغنام',cattle:'أبقار',unknown:'غير معلوم',recent:'حديث',stale:'متقادم',
   awaiting_review:'بانتظار المراجعة',reviewed:'تمت المراجعة',operator_import:'إدخال يدوي موثّق',
   operator_declared_observation_only:'نطاق رصد مسجّل فقط',current_response:'استجابة من المصدر',cached_stale:'نسخة محفوظة قديمة',
   unavailable:'غير متاح',unconfigured:'الربط غير مفعّل',incomplete:'غير مكتمل',complete:'مكتمل',
-  active:'فعّال',voided:'مبطل',produced:'منتج',sold:'مباع',excluded:'مستبعد',calf_internal:'استخدام داخلي',delivered:'مسلّم'};
+  active:'فعّال',voided:'مبطل',produced:'منتج',sold:'مباع',excluded:'مستبعد',calf_internal:'استخدام داخلي',delivered:'مسلّم',
+  computed:'محسوب من الأدلة المحددة',undetermined:'غير محسوم',not_recorded:'لا يوجد سجل',conflicting:'أدلة متعارضة',recorded:'مسجّل',
+  measured_mass_balance:'محسوب من قياسات الكتلة',estimated:'تقديري',complete_interval:'توثيق الفترة كاملة',partial:'تغطية جزئية',
+  positive:'نتيجة إيجابية مسجلة',negative:'نتيجة سلبية مسجلة',inconclusive:'نتيجة غير حاسمة',dairy:'إنتاج الحليب',
+  documented_evidence:'الأدلة المسجلة للفترة',incomplete_source_coverage:'تغطية المصادر غير مكتملة',individual:'حيوان واحد',group:'مجموعة',tank:'خزان',
+  maintenance:'المحافظة',fattening:'التسمين',breeding:'التكاثر',meat:'اللحم',calf_rearing:'تربية العجول',mixed:'مختلط'};
 function collectLabels(fields){for(const f of fields||[]){if(!f.name.startsWith('$'))labels[f.name]??=f.label;collectLabels(f.fields);}}
 actions.forEach(a=>collectLabels(a.fields));
 
@@ -153,6 +177,27 @@ function evidence(value,depth=0){
   return list;
 }
 
+function explanationView(result){
+  const section=element('div','evidence-explanation');
+  section.append(element('p','caption',`قراءة من المصادر المأذونة في ${result.as_of||'وقت غير معلوم'}`));
+  for(const statement of result.statements||[]){
+    const text=element('p','',statement.text_ar||'');
+    text.append(element('span','caption',` [${(statement.evidence_ids||[]).join('، ')}]`));section.append(text);
+  }
+  for(const record of result.evidence||[]){
+    const details=element('details','evidence-entry');details.append(element('summary','',`الدليل ${record.id} · ${record.observed_at||'وقت غير مسجل'}`));
+    details.append(element('p','caption',`المصدر: ${record.source_reference||'غير مسجل'}`),evidence(record.fields));
+    if(typeof record.href==='string'&&record.href.startsWith('/v1/livestock/')){
+      const url=new URL(record.href,location.origin);
+      if(url.origin===location.origin&&url.searchParams.get('farm_id')===result.farm_id){
+        const link=element('a','button secondary small','فتح سجل المصدر');link.href=url.pathname+url.search;link.target='_blank';link.rel='noreferrer';details.append(link);
+      }
+    }
+    section.append(details);
+  }
+  return section;
+}
+
 function coordinateMap(items){
   const points=items.filter(x=>x.latitude!==null&&x.longitude!==null&&Number.isFinite(Number(x.latitude))&&Number.isFinite(Number(x.longitude)));
   if(!points.length)return empty('لا توجد مواقع مرصودة','إسناد جهاز دون قياس موقع يبقى غير معلوم.');
@@ -176,6 +221,7 @@ export class DomainWorkbench{
       if(page==='tracking')section.append(element('p','notice subtle','الموقع والحداثة والدقة أدلة رصد منفصلة. لا تثبت هذه الصفحة تأهيل أجهزة للتحكم أو حالة صحية.'));
       if(page==='nutrition')section.append(element('p','notice subtle','المخطط والمقدّم والباقي والفاقد قياسات مستقلة. الفراغ يبقى غير معلوم ولا يتحول إلى صفر.'));
       if(page==='finance')section.append(element('p','notice subtle','الفاتورة والتحصيل والتكلفة سجلات مستقلة. تُعرض العملات منفصلة ويبيّن التقرير مدى وصول أحداث المصادر.'));
+      if(page==='assistant')section.append(element('p','notice subtle','شرح عربي للسجلات المأذونة مع مصادرها وأوقاتها. يحتاج اتصالًا للتحقق من الصلاحية الحالية؛ لا ينشئ تشخيصًا أو قياسًا أو أمر تشغيل.'));
       const actionsBox=element('div','domain-actions');const reads=element('section','panel');const result=element('section','panel domain-result');result.setAttribute('aria-live','polite');
       section.append(actionsBox,reads,result);document.querySelector('#workspace-main').append(section);
       this.panels.set(page,{section,actionsBox,reads,result});
@@ -275,7 +321,7 @@ export class DomainWorkbench{
       panel.result.replaceChildren(element('h2','',collection.title));
       if(ctx.offline)panel.result.append(element('p','notice notice-warning','نسخة محفوظة سابقًا. قد تكون السجلات والصلاحيات قد تغيرت؛ لا تمثل حالة المزرعة الحالية.'));
       if(['tracking-map','shared-map'].includes(collection.id))panel.result.append(coordinateMap(result.items||[]));
-      panel.result.append(evidence(result));
+      panel.result.append(result.mode==='record_based_explanation'?explanationView(result):evidence(result));
       if(collection.id==='core-files'&&!ctx.offline)for(const record of result.items||[]){
         if(typeof record.id!=='string'||!/^[a-f0-9-]{36}$/.test(record.id))continue;
         const link=element('a','button secondary small',`تنزيل الدليل ${record.id.slice(0,8)}`);link.href=ctx.base+'/attachments/'+encodeURIComponent(record.id);link.download='evidence-'+record.id;panel.result.append(link);

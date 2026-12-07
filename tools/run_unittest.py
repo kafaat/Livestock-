@@ -96,7 +96,7 @@ def main():
     records=[result.records[i] for i in ids]
     counts={name:sum(r['status']==status for r in records) for name,status in [('passed','passed'),('failed','failed'),('errors','error'),('skipped','skipped')]}
     counts['total']=len(ids)
-    suite_xml=ET.Element('testsuite',name='livestock-v6-unittest',tests=str(counts['total']),failures=str(counts['failed']),errors=str(counts['errors']),skipped=str(counts['skipped']))
+    suite_xml=ET.Element('testsuite',name='livestock-unittest',tests=str(counts['total']),failures=str(counts['failed']),errors=str(counts['errors']),skipped=str(counts['skipped']))
     for row in records:
         classname,name=row['id'].rsplit('.',1)
         case=ET.SubElement(suite_xml,'testcase',classname=classname,name=name,time=f'{row["seconds"]:.6f}')

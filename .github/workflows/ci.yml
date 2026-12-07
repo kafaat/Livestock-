@@ -73,7 +73,7 @@ jobs:
         timeout-minutes: 12
         run: |
           set -o pipefail
-          python -B tools/run_unittest.py --junit "$RUNNER_TEMP/ci-evidence/python.xml" 2>&1 | tee "$RUNNER_TEMP/ci-evidence/python.log"
+          LIVESTOCK_RUNTIME_EVIDENCE_DIR="$RUNNER_TEMP/ci-evidence" python -B tools/run_unittest.py --junit "$RUNNER_TEMP/ci-evidence/python.xml" 2>&1 | tee "$RUNNER_TEMP/ci-evidence/python.log"
       - name: Run complete Node catalog
         if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
         timeout-minutes: 3

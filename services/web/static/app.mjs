@@ -43,9 +43,9 @@ function readSnapshot(){
     farms:state.session.farms.map(({id,name,role,permissions})=>({id,name,role,...(permissions?{permissions:[...permissions]}:{})})),
     verified_at:state.verifiedAt,farmData:structuredClone(state.readData)};
 }
-const liveAuthorityRead=suffix=>/^\/(?:shared\/|sharing\/|sahool\/)/.test(suffix);
+const liveAuthorityRead=suffix=>/^\/(?:shared\/|sharing\/|sahool\/|assistant\/)/.test(suffix);
 function cachedRead(suffix){
-  if(liveAuthorityRead(suffix))throw new InputError('','تتطلب هذه القراءة اتصالًا للتحقق من إذن المشاركة أو المصدر الحالي.');
+  if(liveAuthorityRead(suffix))throw new InputError('','تتطلب هذه القراءة اتصالًا للتحقق من صلاحية المستخدم والمصدر الحالي.');
   const saved=state.readData[state.farmId]?.collections;
   if(!saved||!Object.hasOwn(saved,suffix))throw new InputError('','لم تُحفظ هذه القراءة في النسخة المحلية. افتح السجل أثناء الاتصال ثم حدّث النسخة.');
   const result=structuredClone(saved[suffix]);
@@ -401,7 +401,11 @@ async function sendIntent(intent, formKind = null) {
     if (mutationAbort === controller) { mutationAbort = null; state.saving = false; forms.setBusy(false);workbench.setBusy(false); }
     render();
   }
-  if (succeeded && intent.scope === scope()) {await refreshFarm();workbench.refresh();}
+  if (succeeded && intent.scope === scope()) {
+    // Reset the committed view before yielding to background farm/weight reads.
+    // A late weight response must not erase a report the user selected meanwhile.
+    workbench.refresh();await refreshFarm();
+  }
   else if (intent.scope === scope() && ledger.get(intent.scope, intent.slot)) {
     $("#pending-title").tabIndex = -1; $("#pending-title").focus();
   }

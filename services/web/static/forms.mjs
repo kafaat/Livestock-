@@ -108,8 +108,11 @@ export class Forms {
 
   setBusy(busy) {
     this.busy = busy;
-    $$('dialog [data-form-fields]').forEach(fields => { fields.disabled = busy; });
-    $$('dialog button').forEach(control => { control.disabled = busy; });
+    for (const kind of Object.keys(serializers)) {
+      const dialog = $(`#${kind}-dialog`);
+      dialog.querySelectorAll('[data-form-fields]').forEach(fields => { fields.disabled = busy; });
+      dialog.querySelectorAll('button').forEach(control => { control.disabled = busy; });
+    }
   }
 
   close(kind) { $(`#${kind}-dialog`).close(); this.contexts.delete(kind); }

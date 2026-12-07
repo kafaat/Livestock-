@@ -6,6 +6,19 @@ from services.herd.animals import (_animal, _validate_birth, _validate_parent, i
 from services.herd.models import AnimalCreate, earliest_birth_date, offset_datetime
 from services.herd.store import SCOPE, expect_version, fail, utc
 from common.db import canonical_json
+from services.herd import reproduction as reproductive_records
+from services.herd.milk_sessions import active_at
+
+
+def dependent_observations(s, animal_id):
+    rows = s.con.execute(f"SELECT kind,subject_id,result_json FROM core_facts WHERE {SCOPE} AND kind IN "
+                         "('reproduction','births','milk/sessions','milk/observations','milk/lactations')",s.scope)
+    for row in rows:
+        fact = json.loads(row["result_json"])
+        if row["subject_id"] == animal_id or fact.get("mate_id") == animal_id:
+            if row["kind"] in {"milk/sessions","milk/observations"} and fact["level"] != "individual":
+                continue
+            yield row["kind"],fact
 
 
 def identifiers(s, ident, body):
@@ -50,8 +63,19 @@ def corrections(s, ident, body):
             row = s.animal(parent)
             ancestors.extend(x for x in (row["dam_id"],row["sire_id"]) if x)
     birth = corrected.birth.model_dump()
+    if before["species"] != corrected.species or before["sex"] != corrected.sex:
+        for kind, fact in dependent_observations(s, ident):
+            sex_bound = (kind != "reproduction" or fact["kind"] in {"insemination","pregnancy","pregnancy_exam","expected_birth"}
+                         or fact.get("mate_id") is not None)
+            supported_legacy_sex = kind == "milk/observations" and before["sex"] == "unknown" and corrected.sex == "female"
+            if before["species"] != corrected.species or (sex_bound and before["sex"] != corrected.sex and not supported_legacy_sex):
+                fail("identity_evidence_conflict", "Identity correction conflicts with source-bound milk or reproductive evidence.")
     lower = earliest_birth_date(birth)
     if lower:
+        for _, fact in dependent_observations(s, ident):
+            observed = fact.get("interval_start") or fact.get("occurred_at") or fact.get("started_at")
+            if observed and offset_datetime(observed).date() < lower:
+                fail("invalid_chronology", "Birth correction conflicts with a referenced milk or reproductive observation.")
         observations = s.con.execute(f"SELECT observed_at FROM weights WHERE {SCOPE} AND animal_id=?",(*s.scope,ident))
         if any(offset_datetime(x["observed_at"]).date()<lower for x in observations):
             fail("invalid_chronology","Correction conflicts with a recorded weight.")
@@ -86,6 +110,11 @@ def lifecycle(s, ident, body):
     membership = s.last_membership(ident)
     if body.status and body.status != "active" and membership and membership["group_id"]:
         fail("membership_conflict","Record a group departure before a farm exit.",409)
+    if body.status and body.status != "active":
+        for _, fact in dependent_observations(s, ident):
+            observed = fact.get("interval_end") or fact.get("occurred_at") or fact.get("started_at")
+            if observed and utc(observed) >= when:
+                fail("lifecycle_evidence_conflict", "Farm exit would precede an existing milk or reproductive observation.")
     s.con.execute(f"UPDATE animals SET status=?,purpose=?,lifecycle_at=?,version=version+1 WHERE {SCOPE} AND id=?",
                   (body.status or before["status"],body.purpose or before["purpose"],when,*s.scope,ident))
     return _animal(s.animal(ident))
@@ -93,7 +122,8 @@ def lifecycle(s, ident, body):
 
 def births(s, ident, body):
     dam = s.animal(body.dam_id)
-    s.animal_time(dam,body.occurred_at)
+    active_at(s,dam,body.occurred_at)
+    reproductive_records.birth_reference(s, body)
     birth = {"mode":"known","date":offset_datetime(body.occurred_at).date().isoformat()}
     children = []
     for child in body.offspring:
@@ -105,13 +135,4 @@ def births(s, ident, body):
 
 
 def reproduction(s, ident, body):
-    animal = s.animal(body.animal_id)
-    s.animal_time(animal,body.occurred_at)
-    if body.kind == "pregnancy" and animal["sex"] != "female":
-        fail("invalid_parent","Pregnancy observation requires a female animal.")
-    if body.mate_id:
-        mate = s.animal(body.mate_id)
-        s.animal_time(mate,body.occurred_at)
-        if body.kind != "mating" or animal["species"] != mate["species"] or {animal["sex"],mate["sex"]} != {"male","female"}:
-            fail("invalid_mating","Mating partners must have compatible species and recorded sex.")
-    return s.record("reproduction",body.animal_id,body.model_dump(),body.occurred_at)
+    return reproductive_records.record(s, ident, body)

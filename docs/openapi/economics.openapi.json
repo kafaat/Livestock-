@@ -406,7 +406,7 @@
   },
   "info": {
     "title": "Livestock Economics",
-    "version": "6.0.0"
+    "version": "7.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -814,6 +814,256 @@
           }
         },
         "summary": "Reverse"
+      }
+    },
+    "/v1/farms/{farm_id}/reports/growth-cost": {
+      "get": {
+        "operationId": "growth_cost_v1_farms__farm_id__reports_growth_cost_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "animal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Animal Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "first_weight_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "First Weight Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "last_weight_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Last Weight Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "activity",
+            "required": true,
+            "schema": {
+              "enum": [
+                "dairy",
+                "meat",
+                "breeding",
+                "calf_rearing",
+                "fattening",
+                "maintenance",
+                "mixed"
+              ],
+              "title": "Activity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Growth Cost"
+      }
+    },
+    "/v1/farms/{farm_id}/reports/milk-cost": {
+      "get": {
+        "operationId": "report_v1_farms__farm_id__reports_milk_cost_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report"
+      }
+    },
+    "/v1/farms/{farm_id}/reports/operations": {
+      "get": {
+        "operationId": "report_v1_farms__farm_id__reports_operations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_at",
+            "required": true,
+            "schema": {
+              "title": "From At",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until_at",
+            "required": true,
+            "schema": {
+              "title": "Until At",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "plan_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Plan Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "species",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "cattle",
+                    "sheep",
+                    "goat"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Species"
+            }
+          },
+          {
+            "in": "query",
+            "name": "activity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "dairy",
+                    "meat",
+                    "breeding",
+                    "calf_rearing",
+                    "fattening",
+                    "maintenance",
+                    "mixed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Activity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report"
       }
     },
     "/v1/farms/{farm_id}/reports/period": {

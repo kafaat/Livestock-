@@ -18,6 +18,7 @@ from services.herd import attachments, contracts as c, groups, identity, records
 from services.herd.animals import _record_result, _replay, insert_animal, insert_weight
 from services.herd.models import AnimalCreate, WeightCreate
 from services.herd.store import SCOPE, Store, fail
+from services.herd import milk_sessions, reproduction
 
 PREFIX = "/v1/farms/{farm_id}/"
 Limit = Annotated[int, Query(ge=1,le=100)]
@@ -58,6 +59,9 @@ COMMANDS = (
     Command("health/records","health.recorded",c.Health,clinical.health,"health.write"),
     Command("health/withdrawal-policies","policy.recorded",c.Policy,clinical.policy,"health.write"),
     Command("milk/observations","milk.observed",c.Milk,records.milk),
+    Command("milk/sessions","milk.session.recorded",c.MilkSession,milk_sessions.create),
+    Command("milk/sessions/{resource_id}/dispositions","milk.disposition.recorded",c.MilkDisposition,milk_sessions.disposition),
+    Command("milk/sessions/{resource_id}/corrections","milk.session.corrected",c.MilkCorrection,milk_sessions.correct),
     Command("grazing/plans","grazing.planned",c.GrazingPlan,records.grazing_plan),
     Command("grazing/assignments","pasture.assigned",c.Assignment,records.assignment),
     Command("tasks","task.planned",c.Task,records.task),
@@ -126,7 +130,7 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
     read = auth("herd.read")
 
     async def dispatch_command(request, principal, cmd, rid, key, raw, payload):
-        if cmd.event == "milk.observed" and payload.health_decision_id is not None:
+        if cmd.event in {"milk.observed", "milk.disposition.recorded"} and payload.health_decision_id is not None:
             health_actor = await authorize(request,principal.farm_id,"health.read")
             if (health_actor.actor_id,health_actor.tenant_id)!=(principal.actor_id,principal.tenant_id):
                 fail("authorization_changed","Clinical authority changed during this request.",403)
@@ -171,7 +175,7 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
         app.add_api_route(PREFIX+path,listing,methods=["GET"],name=kind+".list",
                           response_model=out.Page[out.OUTPUTS[path]],response_model_exclude_unset=True)
 
-    for path in ("births","reproduction","health/records","health/withdrawal-policies","milk/observations",
+    for path in ("births","reproduction","health/records","health/withdrawal-policies","milk/observations","milk/sessions",
                  "grazing/plans","grazing/assignments","tasks","attachments","milk/quality","health/withdrawal-decisions","watering/observations","grazing/contracts"):
         add_collection(path,path,"health.read" if path.startswith("health/") else "herd.read")
 
@@ -195,6 +199,16 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
             return {"items":sharing.visible(Store(con,principal,now()),"task",limit,offset)}
 
     health_read = auth("health.read")
+
+    @app.get(PREFIX+"milk/sessions/{resource_id}/reconciliation", response_model=out.MilkReconciliation)
+    async def milk_reconciliation(resource_id:UUID, principal:Annotated[Principal, Depends(read)]):
+        with db.transaction(principal=principal) as con:
+            return milk_sessions.reconciliation(Store(con, principal, now()), str(resource_id))
+
+    @app.get(PREFIX+"animals/{resource_id}/reproduction-summary", response_model=out.ReproductionSummary)
+    async def reproduction_summary(resource_id:UUID, principal:Annotated[Principal, Depends(read)]):
+        with db.transaction(principal=principal) as con:
+            return reproduction.summary(Store(con, principal, now()), str(resource_id))
 
     @app.get(PREFIX+"health/records/{resource_id}",response_model=out.Clinical,response_model_exclude_unset=True)
     async def clinical_fact(resource_id:UUID, principal:Annotated[Principal, Depends(health_read)]):

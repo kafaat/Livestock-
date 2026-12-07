@@ -65,6 +65,10 @@ export const readQueries = [
     ]
   },
   {
+    "path": "/animals/{animal_id}/reproduction-summary",
+    "query": []
+  },
+  {
     "path": "/sharing/grants",
     "query": [
       "limit",
@@ -151,6 +155,17 @@ export const readQueries = [
       "limit",
       "offset"
     ]
+  },
+  {
+    "path": "/milk/sessions",
+    "query": [
+      "limit",
+      "offset"
+    ]
+  },
+  {
+    "path": "/milk/sessions/{session_id}/reconciliation",
+    "query": []
   },
   {
     "path": "/milk/lactations",
@@ -286,6 +301,31 @@ export const readQueries = [
     ]
   },
   {
+    "path": "/reports/growth-cost",
+    "query": [
+      "animal_id",
+      "first_weight_id",
+      "last_weight_id",
+      "activity"
+    ]
+  },
+  {
+    "path": "/reports/milk-cost",
+    "query": [
+      "session_id"
+    ]
+  },
+  {
+    "path": "/reports/operations",
+    "query": [
+      "from_at",
+      "until_at",
+      "plan_id",
+      "species",
+      "activity"
+    ]
+  },
+  {
     "path": "/devices",
     "query": [
       "limit",
@@ -329,12 +369,42 @@ export const readQueries = [
     ]
   },
   {
+    "path": "/alerts/{alert_id}",
+    "query": []
+  },
+  {
     "path": "/alerts/{alert_id}/reviews",
     "query": []
   },
   {
     "path": "/sahool/context",
     "query": []
+  },
+  {
+    "path": "/assistant/animal",
+    "query": [
+      "animal_id"
+    ]
+  },
+  {
+    "path": "/assistant/alert",
+    "query": [
+      "alert_id"
+    ]
+  },
+  {
+    "path": "/assistant/health",
+    "query": [
+      "record_id"
+    ]
+  },
+  {
+    "path": "/assistant/period",
+    "query": [
+      "from_at",
+      "until_at",
+      "revenue_basis"
+    ]
   },
   {
     "path": "/core/outbox",

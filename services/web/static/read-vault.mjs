@@ -1,8 +1,9 @@
 /** Encrypted farm read replica. Unlocking it never establishes a server session. */
 import {coreCollections} from './core-catalog.mjs';
 import {operationCollections} from './operations-catalog.mjs';
+import {completionCollections} from './completion-catalog.mjs';
 
-const readRoutes = [...coreCollections, ...operationCollections,
+const readRoutes = [...coreCollections, ...operationCollections, ...completionCollections.filter(row=>!row.liveAuthority),
   ...['/animals','/feed-lots','/feed-issues','/cost-summary'].map(path => ({path}))];
 const DATABASE = 'livestock-read-vault-v1';
 const STORE = 'vaults';

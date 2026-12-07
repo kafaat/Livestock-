@@ -32,6 +32,7 @@ class Route:
     query: tuple[str,...] = ()
     upstream: str | None = None
     binary: bool = False
+    required_query: tuple[str,...] = ()
 
 
 ROUTES = (
@@ -51,6 +52,7 @@ ROUTES = (
     Route("herd","groups/{group_id}/sample-weights",command=core.SampleWeight,query=PAGE),
     Route("herd","births",command=core.BirthRecord,query=PAGE),
     Route("herd","reproduction",command=core.Reproduction,query=PAGE),
+    Route("herd","animals/{animal_id}/reproduction-summary"),
     Route("herd","sharing/grants",command=core.SharingGrant,query=PAGE),
     Route("herd","sharing/grants/{grant_id}/revoke",False,core.RevokeGrant),
     Route("herd","shared/animals",query=PAGE),
@@ -67,6 +69,10 @@ ROUTES = (
     Route("herd","health/records",command=core.Health,query=PAGE),
     Route("herd","health/withdrawal-policies",command=core.Policy,query=PAGE),
     Route("herd","milk/observations",command=core.Milk,query=PAGE),
+    Route("herd","milk/sessions",command=core.MilkSession,query=PAGE),
+    Route("herd","milk/sessions/{session_id}/dispositions",False,core.MilkDisposition),
+    Route("herd","milk/sessions/{session_id}/corrections",False,core.MilkCorrection),
+    Route("herd","milk/sessions/{session_id}/reconciliation"),
     Route("herd","milk/lactations",command=core.Lactation,query=PAGE),
     Route("herd","milk/lactations/{lactation_id}/dry-off-plans",command=core.DryOffPlan,query=PAGE),
     Route("herd","milk/lactations/{lactation_id}/end",False,core.EndLactation),
@@ -101,6 +107,9 @@ ROUTES = (
     Route("economics","financial-records/{record_id}/reverse",False,Reversal),
     Route("economics","reports/summary"),
     Route("economics","reports/period",query=("from_at","until_at","revenue_basis")),
+    Route("economics","reports/growth-cost",query=("animal_id","first_weight_id","last_weight_id","activity"),required_query=("animal_id","activity")),
+    Route("economics","reports/milk-cost",query=("session_id",),required_query=("session_id",)),
+    Route("economics","reports/operations",query=("from_at","until_at","plan_id","species","activity")),
     Route("tracking","devices",command=tracking.Device,query=PAGE),
     Route("tracking","device-assignments",command=tracking.Assignment,query=("device_id",*PAGE)),
     Route("tracking","telemetry:batch",False,tracking.Batch),
@@ -108,9 +117,14 @@ ROUTES = (
     Route("tracking","map",query=("stale_after",)),
     Route("tracking","shared/map",query=("stale_after",)),
     Route("tracking","alerts",command=tracking.Alert,query=PAGE),
+    Route("tracking","alerts/{alert_id}"),
     Route("tracking","alerts/{alert_id}/reviews",command=tracking.Review),
     Route("tracking","commands",False,tracking.Command),
     Route("adapter","sahool/context",upstream="context"),
+    Route("web","assistant/animal",query=("animal_id",),required_query=("animal_id",)),
+    Route("web","assistant/alert",query=("alert_id",),required_query=("alert_id",)),
+    Route("web","assistant/health",query=("record_id",),required_query=("record_id",)),
+    Route("web","assistant/period",query=("from_at","until_at","revenue_basis")),
     *(route for service,alias in (("herd","core"),("operations","supply"),("tracking","tracking"))
       for route in (Route(service,alias+"/outbox",query=("limit","after"),upstream="outbox"),
                     Route(service,alias+"/outbox/dispatch",False,Dispatch,upstream="outbox/dispatch"))),
@@ -133,8 +147,8 @@ def public_signature(route,method):
         args.append(Parameter("payload",keyword,annotation=browser_body(route.command)))
     else:
         for name in route.query:
-            kind = UUID if name.endswith("_id") else str if name in {"as_of","from_at","until_at","revenue_basis"} else int
-            required = name in {"first_weight_id","last_weight_id","from_at","until_at","revenue_basis"}
+            kind = UUID if name.endswith("_id") else str if name in {"as_of","from_at","until_at","revenue_basis","activity","species"} else int
+            required = name in {"first_weight_id","last_weight_id","from_at","until_at","revenue_basis"} or name in route.required_query
             args.append(Parameter(name,keyword,annotation=kind if required else kind | None,
                                   default=Query(... if required else None)))
     return Signature(args)

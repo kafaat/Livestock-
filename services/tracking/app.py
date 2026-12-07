@@ -29,7 +29,7 @@ def utc(value):
 def create_app(db_path, access_client, herd_client, *, clock=None):
     db = Database(db_path)
     db.initialize(SCHEMA)
-    app = FastAPI(title='Livestock Tracking', version='6.0.0')
+    app = FastAPI(title='Livestock Tracking', version='7.0.0')
     app.state.database = db
     install_errors(app)
 
@@ -315,6 +315,13 @@ def create_app(db_path, access_client, herd_client, *, clock=None):
         with closing(db.connect(principal=p)) as con:
             rows = con.execute(f'SELECT body_json FROM tracking_alerts WHERE {SCOPE} ORDER BY id LIMIT ? OFFSET ?', (*args(p), limit, offset)).fetchall()
         return {'items': [json.loads(row['body_json']) for row in rows]}
+
+    @app.get('/v1/farms/{farm_id}/alerts/{alert_id}')
+    async def read_alert(farm_id: str, alert_id: UUID, request: Request):
+        p = await authorize(request, farm_id, 'tracking.read')
+        with closing(db.connect(principal=p)) as con:
+            row = find(con, p, 'tracking_alerts', str(alert_id), 'ALERT_NOT_FOUND')
+            return json.loads(row['body_json'])
 
     @app.post('/v1/farms/{farm_id}/alerts/{alert_id}/reviews')
     async def review(farm_id: str, alert_id: UUID, body: Review, request: Request):

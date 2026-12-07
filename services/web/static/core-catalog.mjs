@@ -115,10 +115,16 @@ export const coreActions = [
     field('dam_id', 'الأم التي ولدت', 'animal'), nullable('sire_id', 'الأب المعلوم', 'animal'), occurred, source,
     field('offspring_count', 'عدد المواليد المرصود', 'integer'),
     field('offspring', 'بيانات كل مولود', 'array', true, { fields: [sex, optional('tag', 'الوسم'), optional('breed', 'السلالة')] }),
+    optional('reproduction_event_id','مرجع واقعة التناسل أو الموعد المتوقع المرتبط'),
   ]),
   action('core-reproduction', 'تسجيل واقعة تناسل أو فطام', 'records', '/reproduction', [
-    animal, select('kind', 'الواقعة', [['mating', 'تزاوج مرصود'], ['pregnancy', 'حمل موثّق'], ['weaning', 'فطام فعلي']]),
+    animal, select('kind', 'الواقعة', [['mating', 'تزاوج مرصود'], ['pregnancy', 'حمل موثّق سابق'], ['weaning', 'فطام فعلي'],
+      ['insemination','تلقيح مسجل'],['pregnancy_exam','فحص حمل موثق'],['expected_birth','موعد ولادة متوقع بمرجع']]),
     optional('mate_id', 'الحيوان الآخر عند التزاوج', 'animal'), occurred, description, source,
+    optional('semen_ref','مرجع التلقيح أو مادة التلقيح'),optional('reference','مرجع المستند'),
+    select('exam_result','نتيجة فحص الحمل',[['positive','إيجابي'],['negative','سلبي'],['inconclusive','غير حاسم']],false),
+    optional('exam_method','طريقة الفحص المسجلة'),optional('related_event_id','معرّف الواقعة السابقة'),
+    optional('expected_birth_at','الموعد المتوقع كما ورد في المرجع','datetime'),
   ]),
   action('core-clinical', 'إضافة واقعة إلى السجل الصحي', 'records', '/health/records', [
     animal, select('kind', 'نوع الواقعة', [

@@ -102,6 +102,12 @@ class Feeding(InputModel):
     provided: str | None = None
     leftover: str | None = None
     waste: str | None = None
+    interval_start: str | None = None
+    interval_end: str | None = None
+    feed_issue_ids: list[str] | None = Field(default=None,min_length=1,max_length=64)
+    source: Label | None = None
+    measurement_basis: Literal["measured_mass_balance","estimated","unknown"] = "unknown"
+    coverage: Literal["complete_interval","partial","unknown"] = "unknown"
 
     @model_validator(mode="after")
     def inputs(self):
@@ -117,7 +123,31 @@ class Feeding(InputModel):
                    else None for x in measurements]
         if amounts[1] is not None and (amounts[2] or 0)+(amounts[3] or 0)>amounts[1]:
             raise ValueError("Dispositions exceed provision.")
+        if (self.interval_start is None) != (self.interval_end is None):
+            raise ValueError("Both observed interval bounds are required.")
+        if self.interval_start is not None:
+            if not parse_time(self.interval_start)<parse_time(self.interval_end)<=parse_time(self.occurred_at):
+                raise ValueError("Observed interval must be positive and end by the observation.")
+            if not self.source:
+                raise ValueError("An observed interval requires its source.")
+        if self.coverage!="unknown" and self.interval_start is None:
+            raise ValueError("Coverage requires an explicit observed interval.")
+        if self.measurement_basis=="measured_mass_balance" and (not self.source or any(x is None for x in measurements[1:])):
+            raise ValueError("Measured mass balance requires provided, leftover, waste and their source.")
+        if self.feed_issue_ids:
+            if self.animal_id is None or self.interval_start is None or self.provided is None:
+                raise ValueError("Linked issues require an individual, observed interval and provided mass.")
+            for identifier in self.feed_issue_ids:
+                valid_uuid(identifier)
+            if len(set(self.feed_issue_ids))!=len(self.feed_issue_ids):
+                raise ValueError("An issue cannot be linked twice.")
         return self
+
+    def request_payload(self):
+        # Preserve fingerprints of v6 requests that omitted the additive evidence.
+        defaults={"interval_start":None,"interval_end":None,"feed_issue_ids":None,
+                  "source":None,"measurement_basis":"unknown","coverage":"unknown"}
+        return self.model_dump(exclude={key for key,value in defaults.items() if getattr(self,key)==value})
 
 
 class Movement(InputModel):
@@ -219,7 +249,7 @@ def public_outbox_item(item):
 
 def install(app, db, authorize, herd_client, current_time):
     def write(p,key,endpoint,body,action):
-        payload = body.model_dump()
+        payload = body.request_payload() if isinstance(body,Feeding) else body.model_dump()
         digest = fingerprint(payload)
         with db.transaction(principal=p) as con:
             previous = replay(con,p,endpoint,key,digest)
@@ -234,7 +264,8 @@ def install(app, db, authorize, herd_client, current_time):
 
     def prior(p,key,endpoint,body):
         with closing(db.connect(principal=p)) as con:
-            return replay(con,p,endpoint,key,fingerprint(body.model_dump()))
+            payload=body.request_payload() if isinstance(body,Feeding) else body.model_dump()
+            return replay(con,p,endpoint,key,fingerprint(payload))
 
     def approval_authority(p,body):
         if body.state=="approved" and p.role not in {"owner","manager","nutritionist"}:
@@ -323,6 +354,9 @@ def install(app, db, authorize, herd_client, current_time):
                 or (ration.get("valid_until") and when>=parse_time(ration["valid_until"]))
                 or (ration.get("assigned_group_id") and body.group_id!=ration["assigned_group_id"])):
             raise DomainError(422,"RATION_ASSIGNMENT_MISMATCH","تاريخ التغذية أو مجموعتها خارج إسناد العليقة.")
+        if body.interval_start and ((ration.get("valid_from") and parse_time(body.interval_start)<parse_time(ration["valid_from"]))
+                or (ration.get("valid_until") and parse_time(body.interval_end)>parse_time(ration["valid_until"]))):
+            raise DomainError(422,"RATION_INTERVAL_MISMATCH","فترة قياس التغذية تتجاوز صلاحية إصدار العليقة.")
         group = None
         if body.group_id:
             group = await snapshot(herd_client,token,p,body.group_id,body.occurred_at)
@@ -341,6 +375,8 @@ def install(app, db, authorize, herd_client, current_time):
         def apply(con,stamp):
             if parse_time(body.occurred_at)>parse_time(stamp):
                 raise DomainError(422,"FUTURE_FEEDING","لا يمكن تسجيل قياس مستقبلي.")
+            from services.operations.production import linked_issues
+            linked=linked_issues(con,p,body)
             consumed = dm = per_head = None
             if all(x is not None for x in (body.provided,body.leftover,body.waste)):
                 scale = 6 if body.unit=="kg" else 3
@@ -355,6 +391,7 @@ def install(app, db, authorize, herd_client, current_time):
                         per_head = decimal_text((Decimal(consumed)/count).quantize(Decimal("0.000000001")))
             record = dict(body.model_dump(),id=str(uuid4()),farm_id=p.farm_id,version=1,species=species,consumed_kg=consumed,
                           consumed_dm_kg=dm,consumed_per_head_kg=per_head,group_snapshot=group,
+                          linked_issue_snapshots=linked,consumption_basis=body.measurement_basis,
                           recorded_at=stamp,recorded_by=p.actor_id)
             con.execute("INSERT INTO feedings VALUES (?,?,?,?)",(p.tenant_id,p.farm_id,record["id"],canonical_json(record)))
             return record,"feeding.recorded"
@@ -419,3 +456,5 @@ def install(app, db, authorize, herd_client, current_time):
 
     from services.operations.materials import install as install_materials
     install_materials(app,db,authorize,herd_client,write)
+    from services.operations.production import install as install_production
+    install_production(app,db,authorize,current_time)

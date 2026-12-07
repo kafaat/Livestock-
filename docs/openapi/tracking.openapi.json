@@ -381,7 +381,7 @@
   },
   "info": {
     "title": "Livestock Tracking",
-    "version": "6.0.0"
+    "version": "7.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -520,6 +520,53 @@
           }
         },
         "summary": "Alert"
+      }
+    },
+    "/v1/farms/{farm_id}/alerts/{alert_id}": {
+      "get": {
+        "operationId": "read_alert_v1_farms__farm_id__alerts__alert_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Alert Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Alert"
       }
     },
     "/v1/farms/{farm_id}/alerts/{alert_id}/reviews": {

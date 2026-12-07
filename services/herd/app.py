@@ -29,7 +29,7 @@ def create_app(
 ) -> FastAPI:
     database = Database(db_path)
     initialize(database)
-    app = FastAPI(title="Livestock Core", version="6.0.0")
+    app = FastAPI(title="Livestock Core", version="7.0.0")
     install_errors(app)
     app.state.database = database
     app.state.access_client = access_client

@@ -229,10 +229,10 @@ def authenticated_data(raw,headers):
     return event,key
 
 
-def create_app(db_path, access_client, *, clock=now_utc, stale_after_seconds=3600):
+def create_app(db_path, access_client, *, clock=now_utc, stale_after_seconds=3600, core_client=None, supply_client=None):
     db = Database(db_path)
     db.initialize(SCHEMA)
-    app = FastAPI(title="Livestock Economics",version="6.0.0")
+    app = FastAPI(title="Livestock Economics",version="7.0.0")
     install_errors(app)
     app.state.db = db
 
@@ -382,7 +382,7 @@ def create_app(db_path, access_client, *, clock=now_utc, stale_after_seconds=360
                                "FROM economic_receipts WHERE tenant_id=? AND farm_id=? ORDER BY producer,source_sequence",
                                (p.tenant_id,p.farm_id)).fetchall()
             records = history(con,p)
-        return summarize(rows,records,now(),stale_after_seconds)
+        return dict(summarize(rows,records,now(),stale_after_seconds),farm_id=p.farm_id)
 
     @app.get("/v1/farms/{farm_id}/reports/period")
     async def period_report(farm_id:str,request:Request,from_at:str,until_at:str,revenue_basis:Literal["sale","invoice"]):
@@ -416,13 +416,19 @@ def create_app(db_path, access_client, *, clock=now_utc, stale_after_seconds=360
             contribution=money(collected-cost) if contiguous and not unmatched and collected is not None and cost is not None else None
             items.append({"currency":currency,"recorded_revenue":money(collected) if collected is not None else None,
                           "confirmed_direct_expense":money(cost) if cost is not None else None,"documented_contribution":contribution})
-        return {"from_at":from_at,"until_at":until_at,"as_of":now().isoformat(),"revenue_basis":revenue_basis,
+        return {"farm_id":p.farm_id,"from_at":from_at,"until_at":until_at,"as_of":now().isoformat(),"revenue_basis":revenue_basis,
                 "by_currency":items,"last_confirmed_supply_sequence":last,"source_gaps":None if last is None else last-len(rows),
                 "unmatched_cost_corrections":unmatched,"net_profit":None,"completeness":"full_period_costs_and_revenues_unverified",
                 "corrections":"restated_to_latest_confirmed_records"}
 
     from services.economics.allocations import install as install_allocations
     install_allocations(app,db,authorize,now)
+    from services.economics.production import install as install_production
+    install_production(app,db,authorize,now,core_client,supply_client)
+    from services.economics.milk_cost import install as install_milk_cost
+    install_milk_cost(app,db,authorize,now,core_client,supply_client)
+    from services.economics.operational_report import install as install_operational_report
+    install_operational_report(app,db,authorize,now,core_client,supply_client)
     return app
 
 

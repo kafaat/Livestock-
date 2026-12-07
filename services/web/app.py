@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, Request
@@ -55,7 +56,7 @@ def create_app(*,access_url:str,herd_url:str,operations_url:str,public_origin:st
           if value is not None}
     cookie_name="__Host-livestock_session" if secure else "livestock_local_session"
     binding_cookie="__Host-livestock_oidc" if secure else "livestock_local_oidc"
-    app=FastAPI(title="Livestock web",version="6.0.0",docs_url=None,redoc_url=None)
+    app=FastAPI(title="Livestock web",version="7.0.0",docs_url=None,redoc_url=None)
     app.state.cookie_name=cookie_name
 
     @app.middleware('http')
@@ -204,6 +205,10 @@ def create_app(*,access_url:str,herd_url:str,operations_url:str,public_origin:st
             allowed.add("farm_id")
         query=query_values(request,allowed)
         query.pop("farm_id",None)
+        query={name:str(UUID(value)) if name.endswith('_id') else value for name,value in query.items()}
+        if route.service=="web":
+            from services.web.assistant import explain
+            return await explain(route.suffix.removeprefix("assistant/"),farm_id,query,token,access_data,upstream)
         body=key=None
         if posting:
             await authorize_write(request)

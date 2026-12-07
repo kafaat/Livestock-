@@ -96,7 +96,8 @@ class BrowserApplicationTests(unittest.IsolatedAsyncioTestCase):
             if await control.evaluate('(x)=>x.tagName')=='SELECT':await control.select_option(value)
             else:
                 # Chromium normalizes an all-zero seconds suffix in this control.
-                if await control.get_attribute('type')=='datetime-local' and value.endswith(':00'):value=value[:-3]
+                if (await control.get_attribute('type')=='datetime-local' and value.endswith(':00')
+                        and len(value.rsplit('T',1)[-1].split(':'))==3):value=value[:-3]
                 await control.fill(value)
         await dialog.locator('button[type=submit]').click()
         try:await dialog.wait_for(state='hidden',timeout=8000)

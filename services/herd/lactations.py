@@ -42,7 +42,7 @@ def end(s,ident,body):
     s.past(body.ended_at)
     if cycle["state"]!="open" or utc(body.ended_at) <= utc(cycle["started_at"]):
         fail("invalid_lactation_end","An open cycle requires an end later than its start.")
-    later = s.con.execute(f"SELECT result_json FROM core_facts WHERE {SCOPE} AND kind='milk/observations' AND subject_id=? AND occurred_at>?",
+    later = s.con.execute(f"SELECT result_json FROM core_facts WHERE {SCOPE} AND kind IN ('milk/observations','milk/sessions') AND subject_id=? AND occurred_at>?",
                           (*s.scope,cycle["animal_id"],utc(body.ended_at)))
     if any(json.loads(row["result_json"]).get("lactation_id")==ident for row in later):
         fail("invalid_lactation_end","The end precedes a recorded observation linked to this cycle.")

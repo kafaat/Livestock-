@@ -105,10 +105,20 @@ def _record_result(
     event_payload = {"resource_id": result["id"]}
     if event_type == "milk.observed":
         event_payload.update({k:result[k] for k in ("quantity","unit","level","disposition","measurement_status","species","activity")})
+    if event_type == "milk.session.recorded":
+        event_payload.update({"session_id": result["id"], "session_version": result["version"],
+                              **{k:result[k] for k in ("quantity","unit","level","subject_id","species","activity","interval_start","interval_end")}})
+    if event_type == "milk.disposition.recorded":
+        event_payload.update({"session_id": result["session_id"], "session_version": result["version"],
+                              "disposition_id": result["id"], **{k:result[k] for k in ("quantity","unit","disposition")}})
+    if event_type == "milk.session.corrected":
+        event_payload.update({"session_id": result["session_id"], "session_version": result["version"],
+                              "correction_id": result["id"], **{k:result[k] for k in
+                              ("target_type","target_id","previous_quantity","quantity","unit","previous_correction_id")}})
     append_event(connection, principal, producer="livestock-core", event_type=event_type,
                  resource_id=result["id"], aggregate_version=result.get("version",1),
                  operation_id=key, payload=event_payload,
-                 occurred_at=result.get("occurred_at") or result.get("effective_at") or result.get("observed_at") or recorded_at,
+                 occurred_at=result.get("occurred_at") or result.get("corrected_at") or result.get("interval_end") or result.get("effective_at") or result.get("observed_at") or recorded_at,
                  recorded_at=recorded_at)
     # Both immutable evidence and replay result are committed with the domain effect.
     connection.execute(

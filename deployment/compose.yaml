@@ -18,7 +18,7 @@ x-runtime: &runtime
 services:
   access:
     <<: *runtime
-    image: livestock-v6-access:local
+    image: livestock-v7-access:local
     profiles:
     - standalone
     - integrated
@@ -38,7 +38,7 @@ services:
     - access_data:/data
   livestock-core:
     <<: *runtime
-    image: livestock-v6-herd:local
+    image: livestock-v7-herd:local
     profiles:
     - standalone
     - integrated
@@ -69,7 +69,7 @@ services:
         condition: service_healthy
   supply-service:
     <<: *runtime
-    image: livestock-v6-operations:local
+    image: livestock-v7-operations:local
     profiles:
     - standalone
     - integrated
@@ -101,7 +101,7 @@ services:
         condition: service_healthy
   economics-service:
     <<: *runtime
-    image: livestock-v6-economics:local
+    image: livestock-v7-economics:local
     profiles:
     - standalone
     - integrated
@@ -118,6 +118,8 @@ services:
       UVICORN_HOST: 0.0.0.0
       DATA_DB: /data/economics.sqlite3
       ACCESS_URL: http://access:8001
+      HERD_URL: http://livestock-core:8002
+      OPERATIONS_URL: http://supply-service:8003
       LIVESTOCK_CORE_EVENT_KEY_FILE: /run/secrets/core_event
       LIVESTOCK_SUPPLY_EVENT_KEY_FILE: /run/secrets/supply_event
       LIVESTOCK_TRACKING_EVENT_KEY_FILE: /run/secrets/tracking_event
@@ -132,7 +134,7 @@ services:
         condition: service_healthy
   tracking-service:
     <<: *runtime
-    image: livestock-v6-tracking:local
+    image: livestock-v7-tracking:local
     profiles:
     - standalone
     - integrated
@@ -165,7 +167,7 @@ services:
         condition: service_healthy
   web:
     <<: *runtime
-    image: livestock-v6-web:local
+    image: livestock-v7-web:local
     profiles:
     - standalone
     - integrated
@@ -201,7 +203,7 @@ services:
         condition: service_healthy
   sahool-adapter:
     <<: *runtime
-    image: livestock-v6-adapter:local
+    image: livestock-v7-adapter:local
     profiles:
     - integrated
     build:

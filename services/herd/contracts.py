@@ -92,6 +92,7 @@ class Offspring(StrictInput):
 
 
 class BirthRecord(StrictInput):
+    reproduction_event_id: Identifier | None = None
     dam_id: Identifier
     sire_id: Identifier | None
     occurred_at: Time
@@ -108,11 +109,36 @@ class BirthRecord(StrictInput):
 
 class Reproduction(StrictInput):
     animal_id: Identifier
-    kind: Literal["mating","pregnancy","weaning"]
+    kind: Literal["mating","insemination","pregnancy","pregnancy_exam","expected_birth","weaning"]
     mate_id: Identifier | None = None
     occurred_at: Time
     description: Text
     source: Text
+    reference: Text | None = None
+    semen_ref: Text | None = None
+    exam_result: Literal["positive", "negative", "inconclusive"] | None = None
+    exam_method: Text | None = None
+    related_event_id: Identifier | None = None
+    expected_birth_at: Time | None = None
+
+    @model_validator(mode="after")
+    def evidence_fields(self):
+        if self.kind in {"insemination", "pregnancy_exam", "expected_birth"} and not self.reference:
+            raise ValueError("An explicit source reference is required for this event.")
+        if (self.kind == "insemination") != (self.semen_ref is not None):
+            raise ValueError("Insemination requires a semen reference; other events cannot use it.")
+        if self.kind == "pregnancy_exam":
+            if self.exam_result is None or self.exam_method is None:
+                raise ValueError("A pregnancy exam requires the recorded result and method.")
+        elif self.exam_result is not None or self.exam_method is not None:
+            raise ValueError("Exam findings must be recorded as a pregnancy exam.")
+        if (self.kind == "expected_birth") != (self.expected_birth_at is not None):
+            raise ValueError("An expected date belongs to a distinct expected-birth record.")
+        if self.kind == "expected_birth" and self.related_event_id is None:
+            raise ValueError("An expected date requires a supporting reproductive event.")
+        if self.related_event_id and self.kind not in {"pregnancy_exam", "expected_birth"}:
+            raise ValueError("Related reproductive evidence belongs to an exam or expected date.")
+        return self
 
 
 class Health(StrictInput):
@@ -175,6 +201,45 @@ class Milk(StrictInput):
     source: Text
     disposition: Literal["produced","excluded","calf_internal","delivered","sold"]
     calibration_ref: Text | None = None
+
+
+class MilkSession(StrictInput):
+    session_ref: Text
+    level: Literal["individual", "group", "tank"]
+    subject_id: Text
+    species: Species
+    activity: Literal["dairy", "meat", "breeding", "calf_rearing", "fattening", "maintenance", "mixed"]
+    quantity: Quantity
+    unit: Literal["kg", "L"]
+    interval_start: Time
+    interval_end: Time
+    source: Text
+    lactation_id: Identifier | None = None
+    calibration_ref: Text | None = None
+
+
+class MilkDisposition(StrictInput):
+    expected_version: Version
+    disposition: Literal["excluded", "calf_internal", "delivered", "sold"]
+    quantity: Quantity
+    unit: Literal["kg", "L"]
+    occurred_at: Time
+    source: Text
+    reference: Text
+    reason: Text
+    health_decision_id: Identifier | None = None
+
+
+class MilkCorrection(StrictInput):
+    expected_version: Version
+    target_type: Literal["production", "disposition"]
+    target_id: Identifier
+    quantity: Quantity
+    unit: Literal["kg", "L"]
+    corrected_at: Time
+    source: Text
+    reference: Text
+    reason: Text
 
 
 class GrazingPlan(StrictInput):

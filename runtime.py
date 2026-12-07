@@ -127,6 +127,10 @@ class RuntimeSettings:
         def optional_origin(name):
             return _origin(env[name], name) if env.get(name) else None
 
+        if service == "economics":
+            herd_url = optional_origin("HERD_URL")
+            operations_url = optional_origin("OPERATIONS_URL")
+
         return cls(service, int(raw_port), data_db, access_url, herd_url, operations_url,
                    public_origin, allow_local, optional_origin("TRACKING_URL"),
                    optional_origin("LIVESTOCK_ECONOMICS_URL"), optional_origin("ADAPTER_URL"),
@@ -157,7 +161,10 @@ def create_application(settings: RuntimeSettings | None = None):
     if selected.service == "economics":
         from common.auth import AccessClient
         from services.economics.app import create_app
-        return create_app(selected.data_db, AccessClient(selected.access_url))
+        from services.economics.evidence import CoreEvidenceClient, SupplyEvidenceClient
+        return create_app(selected.data_db, AccessClient(selected.access_url),
+            core_client=CoreEvidenceClient(selected.herd_url) if selected.herd_url else None,
+            supply_client=SupplyEvidenceClient(selected.operations_url) if selected.operations_url else None)
 
     if selected.service == "tracking":
         from common.auth import AccessClient

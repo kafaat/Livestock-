@@ -1,10 +1,10 @@
-# Generated v6 API inventory
+# Generated v7 API inventory
 
 From the source root:
 
 ```bash
 python -B tools/export_contracts.py --output docs/openapi --query-output services/web/static/read-queries.mjs
-python -B tools/export_ui_trace.py --output docs/FIELD_TRACE_v6.csv
+python -B tools/export_ui_trace.py --output docs/FIELD_TRACE_v7.csv
 ```
 
 The exporter uses all seven actual factories (Access, Core, Supply, Economics,

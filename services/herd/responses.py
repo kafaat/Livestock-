@@ -61,6 +61,7 @@ class Reconciled(Snapshot):
 
 
 class Birth(Receipt):
+    reproduction_event_id: str | None = None
     dam_id: str
     sire_id: str | None
     offspring_count: int
@@ -70,7 +71,17 @@ class Birth(Receipt):
 
 
 class Reproduction(Receipt,c.Reproduction):
-    pass
+    species: c.Species | None = None
+
+
+class ReproductionSummary(BaseModel):
+    animal_id: str
+    farm_id: str
+    exam_status: Literal["not_recorded", "recorded", "conflicting"]
+    latest_exam: Reproduction | None
+    latest_exams: list[Reproduction]
+    expected_births: list[Reproduction]
+    confirmed_births: list[Birth]
 
 
 class Clinical(Receipt,c.Health):
@@ -86,6 +97,50 @@ class Milk(Receipt,c.Milk):
     release_status: Literal["undetermined","referenced_human_hold","referenced_human_release"] = "undetermined"
     measurement_status: Literal["calibration_referenced","unknown_calibration"]
     comparison_status: Literal["source_units_only","incompatible_units"]
+
+
+class MilkSession(Receipt, c.MilkSession):
+    pass
+
+
+class MilkDisposition(Receipt, c.MilkDisposition):
+    session_id: str
+    release_status: Literal["undetermined", "referenced_human_hold", "referenced_human_release"]
+
+
+class EffectiveMilkDisposition(MilkDisposition):
+    effective_quantity: str
+    correction_ids: list[str]
+
+
+class MilkCorrection(Receipt, c.MilkCorrection):
+    session_id: str
+    previous_quantity: str
+    previous_correction_id: str | None
+
+
+class MilkCostEvidence(BaseModel):
+    producer: Literal["livestock-core"]
+    session_id: str
+    session_version: int
+    disposition_ids: list[str]
+    correction_ids: list[str]
+
+
+class MilkReconciliation(BaseModel):
+    session_id: str
+    farm_id: str
+    session: MilkSession
+    version: int
+    unit: Literal["kg", "L"]
+    produced_quantity: str
+    accounted_quantity: str
+    unaccounted_quantity: str
+    complete: bool
+    dispositions: list[EffectiveMilkDisposition]
+    corrections: list[MilkCorrection]
+    legacy_observations: Literal["not_included"]
+    cost_evidence_ref: MilkCostEvidence
 
 
 class GrazingPlan(Receipt,c.GrazingPlan):
@@ -148,6 +203,9 @@ OUTPUTS = {
     "health/records":Clinical,
     "health/withdrawal-policies":Policy,
     "milk/observations":Milk,
+    "milk/sessions":MilkSession,
+    "milk/sessions/{resource_id}/dispositions":MilkDisposition,
+    "milk/sessions/{resource_id}/corrections":MilkCorrection,
     "grazing/plans":GrazingPlan,
     "grazing/assignments":Assignment,
     "tasks":Task,
