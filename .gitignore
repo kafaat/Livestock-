@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.superpowers/
+node_modules/
+state/
+evidence/
+*.sqlite3
+*.sqlite3-*
+.env
+secrets/
+
