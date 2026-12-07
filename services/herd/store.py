@@ -20,7 +20,7 @@ def utc(value):
 
 
 class Store:
-    def __init__(self, con, principal, now, attachment_dir=None):
+    def __init__(self, con, principal, now, attachment_dir=None, *, prepared=None, permissions=()):
         self.con = con
         self.p = principal
         self.scope = (principal.tenant_id, principal.farm_id)
@@ -28,6 +28,8 @@ class Store:
         self.when = now.isoformat()
         self.attachment_dir = attachment_dir
         self.created_files = []
+        self.prepared = prepared or {}
+        self.permissions = frozenset(permissions)
 
     def animal(self, animal_id):
         return _find_animal(self.con, self.p, animal_id)

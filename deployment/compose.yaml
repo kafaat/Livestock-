@@ -18,7 +18,7 @@ x-runtime: &runtime
 services:
   access:
     <<: *runtime
-    image: livestock-v7-access:local
+    image: livestock-v8-access:local
     profiles:
     - standalone
     - integrated
@@ -38,7 +38,7 @@ services:
     - access_data:/data
   livestock-core:
     <<: *runtime
-    image: livestock-v7-herd:local
+    image: livestock-v8-herd:local
     profiles:
     - standalone
     - integrated
@@ -56,6 +56,7 @@ services:
       LIVESTOCK_OUTBOX_SCOPES_FILE: /run/livestock-scopes/scopes.json
       DATA_DB: /data/herd.sqlite3
       ACCESS_URL: http://access:8001
+      TRACKING_URL: http://tracking-service:8005
       LIVESTOCK_ECONOMICS_URL: http://economics-service:8004
       ATTACHMENT_DIR: /data/attachments
       LIVESTOCK_CORE_EVENT_KEY_FILE: /run/secrets/core_event
@@ -69,7 +70,7 @@ services:
         condition: service_healthy
   supply-service:
     <<: *runtime
-    image: livestock-v7-operations:local
+    image: livestock-v8-operations:local
     profiles:
     - standalone
     - integrated
@@ -101,7 +102,7 @@ services:
         condition: service_healthy
   economics-service:
     <<: *runtime
-    image: livestock-v7-economics:local
+    image: livestock-v8-economics:local
     profiles:
     - standalone
     - integrated
@@ -134,7 +135,7 @@ services:
         condition: service_healthy
   tracking-service:
     <<: *runtime
-    image: livestock-v7-tracking:local
+    image: livestock-v8-tracking:local
     profiles:
     - standalone
     - integrated
@@ -167,7 +168,7 @@ services:
         condition: service_healthy
   web:
     <<: *runtime
-    image: livestock-v7-web:local
+    image: livestock-v8-web:local
     profiles:
     - standalone
     - integrated
@@ -203,7 +204,7 @@ services:
         condition: service_healthy
   sahool-adapter:
     <<: *runtime
-    image: livestock-v7-adapter:local
+    image: livestock-v8-adapter:local
     profiles:
     - integrated
     build:

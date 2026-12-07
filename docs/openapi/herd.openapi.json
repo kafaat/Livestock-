@@ -486,6 +486,15 @@
       },
       "Attachment-Output": {
         "properties": {
+          "category": {
+            "default": "general",
+            "enum": [
+              "general",
+              "clinical"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
           "farm_id": {
             "title": "Farm Id",
             "type": "string"
@@ -1859,6 +1868,15 @@
       "Execution-Output": {
         "additionalProperties": false,
         "properties": {
+          "category": {
+            "default": "general",
+            "enum": [
+              "general",
+              "clinical"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
           "farm_id": {
             "title": "Farm Id",
             "type": "string"
@@ -2122,6 +2140,521 @@
           "source"
         ],
         "title": "FacilityRevision",
+        "type": "object"
+      },
+      "FollowUpCase": {
+        "properties": {
+          "animal_id": {
+            "title": "Animal Id",
+            "type": "string"
+          },
+          "basis": {
+            "const": "explicit_human_follow_up",
+            "title": "Basis",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "general",
+              "clinical"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "due_at": {
+            "title": "Due At",
+            "type": "string"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "health_case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Case Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "latest_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FollowUpOutcome-Output"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "opened_at": {
+            "title": "Opened At",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "tracking_alert",
+              "health_observation"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "source_snapshot": {
+            "$ref": "#/components/schemas/FollowUpSource"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "task": {
+            "$ref": "#/components/schemas/Task-Output"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "task_title": {
+            "title": "Task Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "version",
+          "recorded_at",
+          "recorded_by",
+          "animal_id",
+          "category",
+          "source_kind",
+          "source_id",
+          "source_snapshot",
+          "opened_at",
+          "source",
+          "note",
+          "task_title",
+          "due_at",
+          "task_id",
+          "health_case_id",
+          "basis",
+          "state",
+          "task",
+          "latest_outcome"
+        ],
+        "title": "FollowUpCase",
+        "type": "object"
+      },
+      "FollowUpCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "animal_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Animal Id",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "general",
+              "clinical"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "due_at": {
+            "title": "Due At",
+            "type": "string"
+          },
+          "expected_source_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Source Version",
+            "type": "integer"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "opened_at": {
+            "title": "Opened At",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "source_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_kind": {
+            "enum": [
+              "tracking_alert",
+              "health_observation"
+            ],
+            "title": "Source Kind",
+            "type": "string"
+          },
+          "task_title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Task Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "animal_id",
+          "category",
+          "source_kind",
+          "source_id",
+          "expected_source_version",
+          "opened_at",
+          "source",
+          "note",
+          "task_title",
+          "due_at"
+        ],
+        "title": "FollowUpCreate",
+        "type": "object"
+      },
+      "FollowUpOutcome-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "resolved",
+              "needs_follow_up",
+              "referred",
+              "dismissed",
+              "uncertain"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "task_outcome": {
+            "enum": [
+              "completed",
+              "partial",
+              "failed"
+            ],
+            "title": "Task Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "occurred_at",
+          "source",
+          "outcome",
+          "task_outcome",
+          "note"
+        ],
+        "title": "FollowUpOutcome",
+        "type": "object"
+      },
+      "FollowUpOutcome-Output": {
+        "properties": {
+          "animal_id": {
+            "title": "Animal Id",
+            "type": "string"
+          },
+          "basis": {
+            "const": "explicit_human_outcome",
+            "title": "Basis",
+            "type": "string"
+          },
+          "case_id": {
+            "title": "Case Id",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "general",
+              "clinical"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "execution_id": {
+            "title": "Execution Id",
+            "type": "string"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "health_record_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Health Record Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "occurred_at": {
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "resolved",
+              "needs_follow_up",
+              "referred",
+              "dismissed",
+              "uncertain"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "task_outcome": {
+            "enum": [
+              "completed",
+              "partial",
+              "failed"
+            ],
+            "title": "Task Outcome",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "farm_id",
+          "version",
+          "recorded_at",
+          "recorded_by",
+          "case_id",
+          "animal_id",
+          "category",
+          "state",
+          "occurred_at",
+          "source",
+          "outcome",
+          "task_outcome",
+          "note",
+          "task_id",
+          "execution_id",
+          "health_record_id",
+          "basis"
+        ],
+        "title": "FollowUpOutcome",
+        "type": "object"
+      },
+      "FollowUpSource": {
+        "properties": {
+          "animal_id": {
+            "title": "Animal Id",
+            "type": "string"
+          },
+          "captured_at": {
+            "title": "Captured At",
+            "type": "string"
+          },
+          "farm_id": {
+            "title": "Farm Id",
+            "type": "string"
+          },
+          "observation": {
+            "title": "Observation",
+            "type": "string"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "producer": {
+            "enum": [
+              "livestock-core",
+              "tracking-service"
+            ],
+            "title": "Producer",
+            "type": "string"
+          },
+          "recorded_at": {
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded By"
+          },
+          "resource_id": {
+            "title": "Resource Id",
+            "type": "string"
+          },
+          "resource_kind": {
+            "enum": [
+              "health_observation",
+              "tracking_alert"
+            ],
+            "title": "Resource Kind",
+            "type": "string"
+          },
+          "review_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Outcome"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewer_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Id"
+          },
+          "source_reference": {
+            "title": "Source Reference",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "producer",
+          "resource_kind",
+          "resource_id",
+          "version",
+          "animal_id",
+          "farm_id",
+          "observed_at",
+          "recorded_at",
+          "captured_at",
+          "recorded_by",
+          "source_reference",
+          "observation"
+        ],
+        "title": "FollowUpSource",
         "type": "object"
       },
       "Grant": {
@@ -5452,6 +5985,38 @@
         "title": "Page[Facility]",
         "type": "object"
       },
+      "Page_FollowUpCase_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FollowUpCase"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[FollowUpCase]",
+        "type": "object"
+      },
+      "Page_FollowUpOutcome_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FollowUpOutcome-Output"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[FollowUpOutcome]",
+        "type": "object"
+      },
       "Page_Grant_": {
         "properties": {
           "items": {
@@ -7288,6 +7853,17 @@
       "Task-Output": {
         "additionalProperties": false,
         "properties": {
+          "animal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Animal Id"
+          },
           "due_at": {
             "title": "Due At",
             "type": "string"
@@ -7295,6 +7871,17 @@
           "farm_id": {
             "title": "Farm Id",
             "type": "string"
+          },
+          "follow_up_case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Up Case Id"
           },
           "id": {
             "title": "Id",
@@ -7336,6 +7923,21 @@
           "version": {
             "title": "Version",
             "type": "integer"
+          },
+          "visibility": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "clinical"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visibility"
           }
         },
         "required": [
@@ -8086,7 +8688,7 @@
   },
   "info": {
     "title": "Livestock Core",
-    "version": "7.0.0"
+    "version": "8.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8792,6 +9394,16 @@
             "schema": {
               "title": "Farm Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_clinical",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Clinical",
+              "type": "boolean"
             }
           },
           {
@@ -9656,6 +10268,329 @@
           }
         },
         "summary": "Facility.Revised"
+      }
+    },
+    "/v1/farms/{farm_id}/follow-up/cases": {
+      "get": {
+        "operationId": "follow_up_cases_v1_farms__farm_id__follow_up_cases_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "default": "general",
+              "enum": [
+                "general",
+                "clinical"
+              ],
+              "title": "Category",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_FollowUpCase_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Up Cases"
+      },
+      "post": {
+        "operationId": "follow_up_opened_v1_farms__farm_id__follow_up_cases_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpCase"
+                }
+              }
+            },
+            "description": "Original receipt replayed"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpCase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Up.Opened"
+      }
+    },
+    "/v1/farms/{farm_id}/follow-up/cases/{resource_id}": {
+      "get": {
+        "operationId": "follow_up_case_v1_farms__farm_id__follow_up_cases__resource_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpCase"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Up Case"
+      }
+    },
+    "/v1/farms/{farm_id}/follow-up/cases/{resource_id}/outcomes": {
+      "get": {
+        "operationId": "follow_up_outcomes_v1_farms__farm_id__follow_up_cases__resource_id__outcomes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 10000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_FollowUpOutcome_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Up Outcomes"
+      },
+      "post": {
+        "operationId": "follow_up_outcome_recorded_v1_farms__farm_id__follow_up_cases__resource_id__outcomes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpOutcome-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpOutcome-Output"
+                }
+              }
+            },
+            "description": "Original receipt replayed"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpOutcome-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow Up.Outcome.Recorded"
       }
     },
     "/v1/farms/{farm_id}/grazing/assignments": {
@@ -12613,6 +13548,16 @@
             "schema": {
               "title": "Farm Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_clinical",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Clinical",
+              "type": "boolean"
             }
           },
           {

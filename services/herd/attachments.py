@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from services.herd.store import fail
+from services.herd import task_visibility
 
 MAX_BYTES = 2 * 1024 * 1024
 
@@ -47,12 +48,15 @@ def validate_media(media, data):
 
 
 def upload(s, ident, body):
+    category = "general"
     if body.resource_type=="animal":
         s.animal(body.resource_id)
     elif body.resource_type=="group":
         s.group(body.resource_id)
     else:
-        s.fact("tasks",body.resource_id)
+        task = s.fact("tasks",body.resource_id)
+        task_visibility.require_task(s,task,"health.write")
+        category = "clinical" if task_visibility.clinical_task(s,task) else "general"
     if s.attachment_dir is None:
         fail("storage_unavailable","Private attachment storage is not configured.",503)
     try:
@@ -74,12 +78,14 @@ def upload(s, ident, body):
     finally:
         os.close(dir_fd)
     metadata = body.model_dump(exclude={"content_base64"})
-    metadata.update(size_bytes=len(data),sha256=hashlib.sha256(data).hexdigest())
+    metadata.update(size_bytes=len(data),sha256=hashlib.sha256(data).hexdigest(),category=category)
     return s.record("attachments",body.resource_id,metadata,s.when,record_id=ident)
 
 
 def download(s, ident):
     meta = s.fact("attachments",ident)
+    if meta["resource_type"] == "task":
+        task_visibility.require_task(s,s.fact("tasks",meta["resource_id"]),"health.read")
     if s.attachment_dir is None:
         fail("storage_unavailable","Private attachment storage is not configured.",503)
     try:

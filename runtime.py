@@ -149,7 +149,10 @@ def create_application(settings: RuntimeSettings | None = None):
     if selected.service == "herd":
         from common.auth import AccessClient
         from services.herd.app import create_app
+        from services.herd.owner_clients import TrackingClient
         options = {"attachment_dir": selected.attachment_dir} if selected.attachment_dir else {}
+        if selected.tracking_url:
+            options["tracking_client"] = TrackingClient(selected.tracking_url)
         return create_app(selected.data_db, AccessClient(selected.access_url), **options)
 
     if selected.service == "operations":

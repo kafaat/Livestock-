@@ -45,6 +45,10 @@ herd,POST,/v1/farms/{farm_id}/tasks,task_planned_v1_farms__farm_id__tasks_post,y
 herd,GET,/v1/farms/{farm_id}/tasks,tasks_list_v1_farms__farm_id__tasks_get,no
 herd,POST,/v1/farms/{farm_id}/tasks/{resource_id}/executions,task_executed_v1_farms__farm_id__tasks__resource_id__executions_post,yes
 herd,GET,/v1/farms/{farm_id}/tasks/{resource_id}/executions,executions_v1_farms__farm_id__tasks__resource_id__executions_get,no
+herd,POST,/v1/farms/{farm_id}/follow-up/cases,follow_up_opened_v1_farms__farm_id__follow_up_cases_post,yes
+herd,GET,/v1/farms/{farm_id}/follow-up/cases,follow_up_cases_v1_farms__farm_id__follow_up_cases_get,no
+herd,POST,/v1/farms/{farm_id}/follow-up/cases/{resource_id}/outcomes,follow_up_outcome_recorded_v1_farms__farm_id__follow_up_cases__resource_id__outcomes_post,yes
+herd,GET,/v1/farms/{farm_id}/follow-up/cases/{resource_id}/outcomes,follow_up_outcomes_v1_farms__farm_id__follow_up_cases__resource_id__outcomes_get,no
 herd,POST,/v1/farms/{farm_id}/groups/{resource_id}/sample-weights,sample_weight_recorded_v1_farms__farm_id__groups__resource_id__sample_weights_post,yes
 herd,GET,/v1/farms/{farm_id}/groups/{resource_id}/sample-weights,samples_v1_farms__farm_id__groups__resource_id__sample_weights_get,no
 herd,POST,/v1/farms/{farm_id}/milk/lactations,lactation_started_v1_farms__farm_id__milk_lactations_post,yes
@@ -79,6 +83,7 @@ herd,POST,/v1/farms/{farm_id}/attachments,attachment_stored_v1_farms__farm_id__a
 herd,GET,/v1/farms/{farm_id}/attachments,attachments_list_v1_farms__farm_id__attachments_get,no
 herd,GET,/v1/farms/{farm_id}/shared/animals,shared_animals_v1_farms__farm_id__shared_animals_get,no
 herd,GET,/v1/farms/{farm_id}/shared/tasks,shared_tasks_v1_farms__farm_id__shared_tasks_get,no
+herd,GET,/v1/farms/{farm_id}/follow-up/cases/{resource_id},follow_up_case_v1_farms__farm_id__follow_up_cases__resource_id__get,no
 herd,GET,/v1/farms/{farm_id}/milk/sessions/{resource_id}/reconciliation,milk_reconciliation_v1_farms__farm_id__milk_sessions__resource_id__reconciliation_get,no
 herd,GET,/v1/farms/{farm_id}/animals/{resource_id}/reproduction-summary,reproduction_summary_v1_farms__farm_id__animals__resource_id__reproduction_summary_get,no
 herd,GET,/v1/farms/{farm_id}/health/records/{resource_id},clinical_fact_v1_farms__farm_id__health_records__resource_id__get,no
@@ -149,6 +154,7 @@ economics,POST,/v1/farms/{farm_id}/cost-allocations,allocate_v1_farms__farm_id__
 economics,GET,/v1/farms/{farm_id}/reports/growth-cost,growth_cost_v1_farms__farm_id__reports_growth_cost_get,no
 economics,GET,/v1/farms/{farm_id}/reports/milk-cost,report_v1_farms__farm_id__reports_milk_cost_get,no
 economics,GET,/v1/farms/{farm_id}/reports/operations,report_v1_farms__farm_id__reports_operations_get,no
+economics,GET,/v1/farms/{farm_id}/reports/farm-cycle,report_v1_farms__farm_id__reports_farm_cycle_get,no
 adapter,GET,/health/live,live_health_live_get,no
 adapter,GET,/health/ready,ready_health_ready_get,no
 adapter,GET,/v1/farms/{farm_id}/context,context_v1_farms__farm_id__context_get,no
@@ -254,6 +260,16 @@ web,GET,/api/farms/{farm_id}/health/withdrawal-policies,get_api_farms_farm_id_he
 web,POST,/api/farms/{farm_id}/health/withdrawal-policies,post_api_farms_farm_id_health_withdrawal-policies,yes
 web,GET,/v1/livestock/health/withdrawal-policies,get_v1_livestock_health_withdrawal-policies,no
 web,POST,/v1/livestock/health/withdrawal-policies,post_v1_livestock_health_withdrawal-policies,yes
+web,GET,/api/farms/{farm_id}/follow-up/cases,get_api_farms_farm_id_follow-up_cases,no
+web,POST,/api/farms/{farm_id}/follow-up/cases,post_api_farms_farm_id_follow-up_cases,yes
+web,GET,/v1/livestock/follow-up/cases,get_v1_livestock_follow-up_cases,no
+web,POST,/v1/livestock/follow-up/cases,post_v1_livestock_follow-up_cases,yes
+web,GET,/api/farms/{farm_id}/follow-up/cases/{resource_id},get_api_farms_farm_id_follow-up_cases_resource_id,no
+web,GET,/v1/livestock/follow-up/cases/{resource_id},get_v1_livestock_follow-up_cases_resource_id,no
+web,GET,/api/farms/{farm_id}/follow-up/cases/{resource_id}/outcomes,get_api_farms_farm_id_follow-up_cases_resource_id_outcomes,no
+web,POST,/api/farms/{farm_id}/follow-up/cases/{resource_id}/outcomes,post_api_farms_farm_id_follow-up_cases_resource_id_outcomes,yes
+web,GET,/v1/livestock/follow-up/cases/{resource_id}/outcomes,get_v1_livestock_follow-up_cases_resource_id_outcomes,no
+web,POST,/v1/livestock/follow-up/cases/{resource_id}/outcomes,post_v1_livestock_follow-up_cases_resource_id_outcomes,yes
 web,GET,/api/farms/{farm_id}/milk/observations,get_api_farms_farm_id_milk_observations,no
 web,POST,/api/farms/{farm_id}/milk/observations,post_api_farms_farm_id_milk_observations,yes
 web,GET,/v1/livestock/milk/observations,get_v1_livestock_milk_observations,no
@@ -384,6 +400,8 @@ web,GET,/api/farms/{farm_id}/reports/milk-cost,get_api_farms_farm_id_reports_mil
 web,GET,/v1/livestock/reports/milk-cost,get_v1_livestock_reports_milk-cost,no
 web,GET,/api/farms/{farm_id}/reports/operations,get_api_farms_farm_id_reports_operations,no
 web,GET,/v1/livestock/reports/operations,get_v1_livestock_reports_operations,no
+web,GET,/api/farms/{farm_id}/reports/farm-cycle,get_api_farms_farm_id_reports_farm-cycle,no
+web,GET,/v1/livestock/reports/farm-cycle,get_v1_livestock_reports_farm-cycle,no
 web,GET,/api/farms/{farm_id}/devices,get_api_farms_farm_id_devices,no
 web,POST,/api/farms/{farm_id}/devices,post_api_farms_farm_id_devices,yes
 web,GET,/v1/livestock/devices,get_v1_livestock_devices,no

@@ -110,7 +110,7 @@ def create_app(db_path, *, clock=None, session_seconds:int=8*3600, oidc_settings
         raise ValueError('session_seconds outside supported bounds')
     clock=clock or (lambda:datetime.now(timezone.utc))
     db=Database(db_path);db.initialize(SCHEMA)
-    app=FastAPI(title='Livestock access',version='7.0.0')
+    app=FastAPI(title='Livestock access',version='8.0.0')
     install_errors(app);app.state.db=db
     # Same KDF work for an unknown account; no default credential is created.
     dummy=password_hash(secrets.token_urlsafe(32))

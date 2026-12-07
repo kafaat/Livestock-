@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import json
 import sqlite3
 from urllib.parse import quote
-from typing import Annotated, Callable
+from typing import Annotated, Callable, Literal
 from uuid import UUID
 
 from fastapi import Depends, Query, Request
@@ -18,7 +18,7 @@ from services.herd import attachments, contracts as c, groups, identity, records
 from services.herd.animals import _record_result, _replay, insert_animal, insert_weight
 from services.herd.models import AnimalCreate, WeightCreate
 from services.herd.store import SCOPE, Store, fail
-from services.herd import milk_sessions, reproduction
+from services.herd import milk_sessions, reproduction, followup, task_visibility
 
 PREFIX = "/v1/farms/{farm_id}/"
 Limit = Annotated[int, Query(ge=1,le=100)]
@@ -66,6 +66,8 @@ COMMANDS = (
     Command("grazing/assignments","pasture.assigned",c.Assignment,records.assignment),
     Command("tasks","task.planned",c.Task,records.task),
     Command("tasks/{resource_id}/executions","task.executed",c.Execution,records.execution),
+    Command("follow-up/cases","follow_up.opened",c.FollowUpCreate,followup.create),
+    Command("follow-up/cases/{resource_id}/outcomes","follow_up.outcome.recorded",c.FollowUpOutcome,followup.outcome),
     Command("groups/{resource_id}/sample-weights","sample.weight.recorded",c.SampleWeight,measurements.sample_weight),
     Command("milk/lactations","lactation.started",c.Lactation,lactations.start),
     Command("milk/lactations/{resource_id}/end","lactation.ended",c.EndLactation,lactations.end),
@@ -88,7 +90,7 @@ COMMANDS = (
 BY_PATH = {cmd.path:cmd for cmd in COMMANDS}
 
 
-def execute(db, principal, command, rid, key, raw, payload, now, attachment_dir):
+def execute(db, principal, command, rid, key, raw, payload, now, attachment_dir, *, prepared=None, permissions=()):
     endpoint = command.endpoint(rid)
     request_hash = fingerprint(raw)
     store = None
@@ -107,7 +109,7 @@ def execute(db, principal, command, rid, key, raw, payload, now, attachment_dir)
             if command not in COMMANDS[:2]:
                 con.execute("INSERT INTO core_operation_ids (tenant_id,farm_id,operation_id,actor_id,endpoint) VALUES (?,?,?,?,?)",
                             (principal.tenant_id,principal.farm_id,key,principal.actor_id,endpoint))
-            store = Store(con,principal,now(),attachment_dir)
+            store = Store(con,principal,now(),attachment_dir,prepared=prepared,permissions=permissions)
             result = command.apply(store,rid,payload)
             _record_result(con,principal,endpoint,key,raw,result,command.event,store.when)
         return result,201
@@ -129,7 +131,45 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
 
     read = auth("herd.read")
 
+    async def current_permissions(request, principal, permissions):
+        for permission in sorted(permissions):
+            current = await authorize(request,principal.farm_id,permission)
+            if current != principal:
+                fail("authorization_changed","Authority changed during this request.",403)
+
     async def dispatch_command(request, principal, cmd, rid, key, raw, payload):
+        permissions = {cmd.permission}
+        prepared = {}
+        if cmd.event == "follow_up.opened":
+            category = payload.category
+        elif cmd.event == "follow_up.outcome.recorded":
+            with closing(db.connect(principal=principal)) as con:
+                category = Store(con,principal,now()).fact("follow-up/cases",rid)["category"]
+        elif cmd.event == "task.executed" or cmd.event == "attachment.stored" and payload.resource_type == "task":
+            with closing(db.connect(principal=principal)) as con:
+                store = Store(con,principal,now())
+                task = store.fact("tasks",rid if cmd.event == "task.executed" else payload.resource_id)
+                category = "clinical" if task_visibility.clinical_task(store,task) else "general"
+        else:
+            category = None
+        if category == "clinical":
+            await current_permissions(request,principal,{"health.read","health.write"})
+            permissions.update({"health.read","health.write"})
+        if cmd.event == "follow_up.opened" and payload.source_kind == "tracking_alert":
+            await current_permissions(request,principal,{"tracking.read"})
+            permissions.add("tracking.read")
+            # A committed receipt is replayed only after current resource authority.
+            # New external reads never run while a Core transaction is open.
+            with closing(db.connect(principal=principal)) as con:
+                prior = _replay(con,principal,cmd.endpoint(rid),key,fingerprint(raw))
+                if prior is not None:
+                    return prior,200
+            client = app.state.tracking_client
+            if client is None:
+                fail("tracking_unavailable","The alert owner is not configured.",503)
+            prepared["source_snapshot"] = await client.get_alert(bearer_token(request),principal.farm_id,payload.source_id)
+            prepared["source_snapshot"]["captured_at"] = now().isoformat()
+            await current_permissions(request,principal,permissions)
         if cmd.event in {"milk.observed", "milk.disposition.recorded"} and payload.health_decision_id is not None:
             health_actor = await authorize(request,principal.farm_id,"health.read")
             if (health_actor.actor_id,health_actor.tenant_id)!=(principal.actor_id,principal.tenant_id):
@@ -138,6 +178,10 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
             # A completed grant is immutable. Authorize the caller on each attempt and
             # avoid a new external side effect or dependency on replay.
             with closing(db.connect(principal=principal)) as con:
+                if payload.resource_type == "task":
+                    store = Store(con,principal,now())
+                    if task_visibility.clinical_task(store,store.fact("tasks",payload.resource_id)):
+                        fail("clinical_task_not_shareable","Clinical follow-up tasks cannot be shared through general task grants.")
                 prior = _replay(con,principal,cmd.endpoint(rid),key,fingerprint(raw))
                 if prior is not None:
                     return prior,200
@@ -146,7 +190,7 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
                                                            token=bearer_token(request))
             if not isinstance(member,dict) or member.get("id") != payload.grantee_id or not isinstance(member.get("role"),str):
                 fail("member_protocol_error","Access did not confirm the intended grantee.",503)
-        return execute(db,principal,cmd,rid,key,raw,payload,now,directory)
+        return execute(db,principal,cmd,rid,key,raw,payload,now,directory,prepared=prepared,permissions=permissions)
 
     def add_command(cmd):
         access = auth(cmd.permission)
@@ -176,8 +220,21 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
                           response_model=out.Page[out.OUTPUTS[path]],response_model_exclude_unset=True)
 
     for path in ("births","reproduction","health/records","health/withdrawal-policies","milk/observations","milk/sessions",
-                 "grazing/plans","grazing/assignments","tasks","attachments","milk/quality","health/withdrawal-decisions","watering/observations","grazing/contracts"):
+                 "grazing/plans","grazing/assignments","milk/quality","health/withdrawal-decisions","watering/observations","grazing/contracts"):
         add_collection(path,path,"health.read" if path.startswith("health/") else "herd.read")
+
+    def add_task_collection(path):
+        async def listing(request:Request,principal:Annotated[Principal,Depends(read)],
+                          include_clinical:bool=False,limit:Limit=50,offset:Offset=0):
+            if include_clinical:
+                await current_permissions(request,principal,{"health.read"})
+            with closing(db.connect(principal=principal)) as con:
+                return {"items":task_visibility.collection(Store(con,principal,now()),path,limit,offset,include_clinical)}
+        app.add_api_route(PREFIX+path,listing,methods=["GET"],name=path+".list",
+                          response_model=out.Page[out.OUTPUTS[path]],response_model_exclude_unset=True)
+
+    for path in ("tasks","attachments"):
+        add_task_collection(path)
 
     sharing_manage = auth("sharing.manage")
     shared_read = auth("shared.read")
@@ -199,6 +256,42 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
             return {"items":sharing.visible(Store(con,principal,now()),"task",limit,offset)}
 
     health_read = auth("health.read")
+
+    async def case_read(request, principal, ident):
+        with closing(db.connect(principal=principal)) as con:
+            case = Store(con,principal,now()).fact("follow-up/cases",ident)
+        if case["category"] == "clinical":
+            current = await authorize(request,principal.farm_id,"health.read")
+            if current != principal:
+                fail("authorization_changed","Clinical authority changed during this request.",403)
+        return case
+
+    @app.get(PREFIX+"follow-up/cases",response_model=out.Page[out.FollowUpCase])
+    async def follow_up_cases(request:Request,principal:Annotated[Principal,Depends(read)],
+                              category:Literal["general","clinical"]="general",limit:Limit=50,offset:Offset=0):
+        if category == "clinical":
+            current = await authorize(request,principal.farm_id,"health.read")
+            if current != principal:
+                fail("authorization_changed","Clinical authority changed during this request.",403)
+        with db.transaction(principal=principal) as con:
+            store = Store(con,principal,now())
+            rows = con.execute(f"SELECT result_json FROM core_facts WHERE {SCOPE} AND kind='follow-up/cases' ORDER BY occurred_at,recorded_at,id",store.scope)
+            selected = (json.loads(row["result_json"]) for row in rows)
+            from itertools import islice
+            items = islice((row for row in selected if row["category"] == category),offset,offset+limit)
+            return {"items":[followup.state(store,row) for row in items]}
+
+    @app.get(PREFIX+"follow-up/cases/{resource_id}",response_model=out.FollowUpCase)
+    async def follow_up_case(request:Request,resource_id:UUID,principal:Annotated[Principal,Depends(read)]):
+        case = await case_read(request,principal,str(resource_id))
+        with db.transaction(principal=principal) as con:
+            return followup.state(Store(con,principal,now()),case)
+
+    @app.get(PREFIX+"follow-up/cases/{resource_id}/outcomes",response_model=out.Page[out.FollowUpOutcome])
+    async def follow_up_outcomes(request:Request,resource_id:UUID,principal:Annotated[Principal,Depends(read)],limit:Limit=50,offset:Offset=0):
+        await case_read(request,principal,str(resource_id))
+        with closing(db.connect(principal=principal)) as con:
+            return {"items":followup.outcomes(Store(con,principal,now()),str(resource_id))[offset:offset+limit]}
 
     @app.get(PREFIX+"milk/sessions/{resource_id}/reconciliation", response_model=out.MilkReconciliation)
     async def milk_reconciliation(resource_id:UUID, principal:Annotated[Principal, Depends(read)]):
@@ -273,11 +366,16 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
             return {"items":store.records("boundaries",limit,offset,str(resource_id))}
 
     @app.get(PREFIX+"tasks/{resource_id}/executions", response_model=out.Page[out.Execution])
-    async def executions(resource_id: UUID,principal: Annotated[Principal,Depends(read)],limit:Limit=50,offset:Offset=0):
+    async def executions(request:Request,resource_id: UUID,principal: Annotated[Principal,Depends(read)],limit:Limit=50,offset:Offset=0):
+        with closing(db.connect(principal=principal)) as con:
+            store = Store(con,principal,now())
+            clinical_task = task_visibility.clinical_task(store,store.fact("tasks",str(resource_id)))
+        if clinical_task:
+            await current_permissions(request,principal,{"health.read"})
         with closing(db.connect(principal=principal)) as con:
             s = Store(con,principal,now())
-            s.fact("tasks",str(resource_id))
-            return {"items":s.records("task.executions",limit,offset,str(resource_id))}
+            return {"items":[{**item,"category":"clinical" if clinical_task else "general"}
+                             for item in s.records("task.executions",limit,offset,str(resource_id))]}
 
     @app.get(PREFIX+"groups", response_model=out.Page[out.Snapshot])
     async def list_groups(principal: Annotated[Principal,Depends(read)],limit: Limit=50,offset: Offset=0):
@@ -316,9 +414,15 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
     @app.get(PREFIX+"attachments/{resource_id}",response_class=Response,
              responses={200:{"content":{media:{"schema":{"type":"string","format":"binary"}}
              for media in ("text/plain","image/png","image/jpeg","audio/wav")}}})
-    async def get_attachment(resource_id: UUID,principal: Annotated[Principal,Depends(read)]):
+    async def get_attachment(request:Request,resource_id: UUID,principal: Annotated[Principal,Depends(read)]):
         with closing(db.connect(principal=principal)) as con:
-            meta,data = attachments.download(Store(con,principal,now(),directory),str(resource_id))
+            store = Store(con,principal,now())
+            clinical_attachment = task_visibility.clinical_attachment(store,store.fact("attachments",str(resource_id)))
+        if clinical_attachment:
+            await current_permissions(request,principal,{"health.read"})
+        with closing(db.connect(principal=principal)) as con:
+            meta,data = attachments.download(Store(con,principal,now(),directory,
+                permissions={"health.read"} if clinical_attachment else ()),str(resource_id))
         return Response(data,media_type=meta["media_type"],headers={"Content-Disposition":"attachment",
                         "X-Content-Type-Options":"nosniff","Cache-Control":"no-store","X-Content-SHA256":meta["sha256"]})
 

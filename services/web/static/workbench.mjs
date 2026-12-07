@@ -2,13 +2,14 @@
 import {coreActions,coreCollections} from './core-catalog.mjs';
 import {operationActions,operationCollections} from './operations-catalog.mjs';
 import {completionActions,completionCollections} from './completion-catalog.mjs';
+import {continuationActions,continuationCollections} from './continuation-catalog.mjs';
 import {element,button,table,empty,speciesNames} from './ui.mjs';
 import {InputError,asciiDigits,calendarDate,localDateTimeToOffset} from './serialization.mjs';
 import {friendlyError} from './api.mjs';
 
 export const domainPages={groups:'المجموعات والجرد',records:'الحياة والصحة',milk:'الحليب والجودة',nutrition:'التغذية والمخزون',grazing:'المراعي والعمل',tracking:'الرصد والمواقع',finance:'المال والتغطية',evidence:'الأدلة والمرفقات',sync:'تسليم الأحداث',sharing:'المشاركة المحددة',assistant:'تفسير الأدلة'};
-export const actions=[...coreActions,...operationActions,...completionActions];
-export const collections=[...coreCollections,...operationCollections,...completionCollections];
+export const actions=[...coreActions,...operationActions,...completionActions,...continuationActions];
+export const collections=[...coreCollections,...operationCollections,...completionCollections,...continuationCollections];
 const allowed=(item,ctx)=>ctx.can(item.permission)&&(item.permissions||[]).every(permission=>ctx.can(permission));
 const labels={id:'معرّف السجل',animal_id:'الحيوان',farm_id:'المزرعة',version:'الإصدار',recorded_at:'وقت التسجيل',recorded_by:'المسجل',
   occurred_at:'وقت الواقعة',observed_at:'وقت الرصد',effective_at:'وقت السريان',source:'المصدر',source_reference:'مرجع المصدر',
@@ -42,7 +43,26 @@ const labels={id:'معرّف السجل',animal_id:'الحيوان',farm_id:'ا�
   allocation_ids:'مراجع تخصيص التكلفة',allocation_reviews:'تخصيصات تحتاج مراجعة',execution_ids:'مراجع تنفيذ المهام',
   direct_expense:'مصروف مباشر',allocated_expense:'مصروف مخصص',unattributed_expense:'مصروف بلا إسناد مؤهل',documented_expense:'إجمالي المصروف الموثق',
   feeding_by_species_activity:'التغذية حسب النوع والنشاط',costs_by_species_activity:'التكلفة حسب النوع والنشاط',expense_sources:'مراجع المصروف',
-  session_version:'إصدار مصالحة الجلسة',milk_correction_ids:'مراجع تصحيح الحليب',source_correction_ids:'مراجع تصحيح المصروف'};
+  session_version:'إصدار مصالحة الجلسة',milk_correction_ids:'مراجع تصحيح الحليب',source_correction_ids:'مراجع تصحيح المصروف',
+  category:'نوع المتابعة',visibility:'نطاق إتاحة المهمة',source_kind:'نوع مصدر الملاحظة',source_id:'معرّف الملاحظة الأصلية',
+  source_snapshot:'المصدر كما تحقق منه المالك وقت الفتح',captured_at:'وقت التحقق من نسخة المصدر',
+  case_id:'حالة المتابعة',health_case_id:'الحالة الصحية المرتبطة',follow_up_case_id:'المتابعة التي أنشأت المهمة',
+  health_record_id:'الواقعة الصحية المرتبطة',task_id:'معرّف المهمة',task:'المهمة المرتبطة',task_outcome:'نتيجة تنفيذ المهمة',
+  latest_outcome:'آخر نتيجة بشرية',execution_id:'واقعة تنفيذ المهمة',basis:'أساس السجل',
+  recorded_sales:'المبيعات المسجلة',recorded_invoices:'الفواتير المسجلة',recorded_revenue:'الإيراد وفق الأساس المحدد',
+  revenue_basis:'أساس الإيراد',documented_contribution:'الهامش من السجلات المحددة',contribution_status:'حالة حساب الهامش',
+  contribution_scope:'نطاق الهامش المحسوب',contribution_reasons:'أسباب عدم حسم الهامش',financial_sources:'مراجع المستندات المالية',
+  financial_record_counts:'أعداد السجلات المالية',reversed_record_counts:'السجلات المعكوسة',net_amount:'المبلغ بعد العكس',
+  reversal_id:'مرجع عكس السجل',reversed_at:'وقت العكس',unattributed_evidence:'أدلة لم يثبت إسنادها للنوع أو النشاط',
+  milk_by_species_activity:'قياسات الحليب مفصولة بالنوع والنشاط والمستوى والوحدة',
+  sum_documented_produced_quantity:'مجموع كميات الجلسات المسجلة في هذا المستوى',
+  sum_documented_unaccounted_quantity:'مجموع الكمية غير المفسرة في الجلسات',documented_dispositions:'التصرفات المسجلة بالكميات',
+  verified_unique_farm_production:'إنتاج المزرعة الفريد المثبت',additive_across_measurement_levels:'يجوز جمع مستويات القياس',
+  quantity_scope:'نطاق مجموع الكميات',session_count:'عدد الجلسات المسجلة',sessions:'أدلة الجلسات',
+  headcounts_additive:'يجوز جمع أعداد رؤوس المشاهدات',per_head_production:'الإنتاج المثبت للرأس',recognizes_revenue:'يثبت إيرادًا ماليًا',
+  full_operating_costs_verified:'توثيق كامل مصروفات التشغيل',full_revenues_verified:'توثيق كامل الإيرادات',
+  distinct_selected_expense_sources:'عدد مصادر المصروف الفريدة',unattributed_source_count:'عدد مصادر المصروف بلا إسناد',
+  unattributed_financial_record_count:'عدد السجلات المالية بلا إسناد',pending_tail_sequences:'أحداث مصدر لم يصل تأكيدها بعد'};
 const values={goat:'ماعز',sheep:'أغنام',cattle:'أبقار',unknown:'غير معلوم',recent:'حديث',stale:'متقادم',
   awaiting_review:'بانتظار المراجعة',reviewed:'تمت المراجعة',operator_import:'إدخال يدوي موثّق',
   operator_declared_observation_only:'نطاق رصد مسجّل فقط',current_response:'استجابة من المصدر',cached_stale:'نسخة محفوظة قديمة',
@@ -52,7 +72,20 @@ const values={goat:'ماعز',sheep:'أغنام',cattle:'أبقار',unknown:'غ
   measured_mass_balance:'محسوب من قياسات الكتلة',estimated:'تقديري',complete_interval:'توثيق الفترة كاملة',partial:'تغطية جزئية',
   positive:'نتيجة إيجابية مسجلة',negative:'نتيجة سلبية مسجلة',inconclusive:'نتيجة غير حاسمة',dairy:'إنتاج الحليب',
   documented_evidence:'الأدلة المسجلة للفترة',incomplete_source_coverage:'تغطية المصادر غير مكتملة',individual:'حيوان واحد',group:'مجموعة',tank:'خزان',
-  maintenance:'المحافظة',fattening:'التسمين',breeding:'التكاثر',meat:'اللحم',calf_rearing:'تربية العجول',mixed:'مختلط'};
+  maintenance:'المحافظة',fattening:'التسمين',breeding:'التكاثر',meat:'اللحم',calf_rearing:'تربية العجول',mixed:'مختلط',
+  general:'عامة',clinical:'سريرية',tracking_alert:'تنبيه رصد',health_observation:'ملاحظة صحية',
+  explicit_human_follow_up:'قرار متابعة بشري مسجل',explicit_human_outcome:'نتيجة بشرية مسجلة',
+  open:'مفتوحة',closed:'مغلقة',uncertain:'غير محسومة',resolved:'حسم بشري مسجل',needs_follow_up:'تحتاج متابعة إضافية',
+  referred:'إحالة مسجلة',dismissed:'استبعاد بشري موثق',completed:'تنفيذ مسجل كمكتمل',failed:'لم تنجح المهمة',
+  documented_subset:'السجلات الموثقة ضمن الفترة',documented_subset_requires_attribution_review:'سجلات تحتاج مراجعة الإسناد',
+  computed_documented_subset:'محسوب من السجلات المحددة فقط',sale:'بيع',invoice:'فاتورة',collection:'تحصيل',
+  selected_documented_revenue_less_selected_confirmed_expenses:'الإيراد المسجل المختار ناقص المصروف المؤكد المختار',
+  sum_of_documented_sessions_not_verified_farm_total:'مجموع الجلسات المسجلة؛ إجمالي المزرعة الفريد غير مثبت',
+  multiple_measurement_levels:'توجد مستويات قياس متعددة؛ لا تجمع كإنتاج واحد',multiple_units_not_converted:'وحدات متعددة محفوظة دون تحويل',
+  overlapping_session_intervals:'فترات جلسات متداخلة',session_crosses_report_period:'الجلسة تتجاوز حدود فترة التقرير',
+  recorded_revenue_missing:'لم يسجل إيراد وفق الأساس المحدد',confirmed_expense_missing:'لم يثبت مصروف لهذه القراءة',
+  unresolved_dimension_attribution:'إسناد النوع أو النشاط غير محسوم',supply_projection_incomplete:'لم يكتمل تأكيد أحداث المخزون',
+  allocation_requires_review:'تخصيص تكلفة يحتاج مراجعة',unmatched_cost_corrections:'تصحيحات مصروف لم تطابق أصلها'};
 function collectLabels(fields){for(const f of fields||[]){if(!f.name.startsWith('$'))labels[f.name]??=f.label;collectLabels(f.fields);}}
 actions.forEach(a=>collectLabels(a.fields));
 
@@ -319,6 +352,10 @@ export class DomainWorkbench{
       if(generation!==this.generation||ctx.scope!==this.context().scope||this.currentPage!==collection.page)return;
       if(!ctx.offline)ctx.onRead?.(requested,result,ctx.scope);
       panel.result.replaceChildren(element('h2','',collection.title));
+      if(collection.id==='farm-cycle')panel.result.append(element('p','notice notice-warning',
+        'هذا التقرير يجمع السجلات الموثقة فقط. المبيعات والفواتير والتحصيل معروضة منفصلة؛ الهامش لا يثبت صافي ربح المزرعة. قياسات الفرد والمجموعة والخزان لا تُجمع كإنتاج واحد.'));
+      if(collection.id.startsWith('followup-'))panel.result.append(element('p','caption',
+        'فتح المتابعة ونتيجتها قراران بشريان مسجلان. اكتمال المهمة لا يعني حسم الملاحظة أو صحة تشخيص؛ السجلات السريرية تتطلب صلاحية صحية.'));
       if(ctx.offline)panel.result.append(element('p','notice notice-warning','نسخة محفوظة سابقًا. قد تكون السجلات والصلاحيات قد تغيرت؛ لا تمثل حالة المزرعة الحالية.'));
       if(['tracking-map','shared-map'].includes(collection.id))panel.result.append(coordinateMap(result.items||[]));
       panel.result.append(result.mode==='record_based_explanation'?explanationView(result):evidence(result));

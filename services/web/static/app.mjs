@@ -2,7 +2,8 @@ import { ApiClient, ApiError, UncertainResultError, friendlyError,validReceipt }
 import { IntentConflictError, EpochGuard } from "./intent.mjs";
 import {DurableIntentLedger,durableScope} from './offline.mjs';
 import {ReadVault} from './read-vault.mjs';
-import {DomainWorkbench,domainPages,collections} from './workbench.mjs';
+import {readAllowed,liveAuthorityRead} from './read-policy.mjs';
+import {DomainWorkbench,domainPages} from './workbench.mjs';
 import { InputError } from "./serialization.mjs";
 import { $, $$, element, button, birthText, speciesNames, sexNames, roleNames, timezoneName } from "./ui.mjs";
 import { Forms } from "./forms.mjs";
@@ -43,11 +44,11 @@ function readSnapshot(){
     farms:state.session.farms.map(({id,name,role,permissions})=>({id,name,role,...(permissions?{permissions:[...permissions]}:{})})),
     verified_at:state.verifiedAt,farmData:structuredClone(state.readData)};
 }
-const liveAuthorityRead=suffix=>/^\/(?:shared\/|sharing\/|sahool\/|assistant\/)/.test(suffix);
 function cachedRead(suffix){
   if(liveAuthorityRead(suffix))throw new InputError('','تتطلب هذه القراءة اتصالًا للتحقق من صلاحية المستخدم والمصدر الحالي.');
   const saved=state.readData[state.farmId]?.collections;
   if(!saved||!Object.hasOwn(saved,suffix))throw new InputError('','لم تُحفظ هذه القراءة في النسخة المحلية. افتح السجل أثناء الاتصال ثم حدّث النسخة.');
+  if(!readAllowed(suffix,saved[suffix],canWrite))throw new InputError('','لا تسمح الصلاحيات المتحققة لهذا الحساب بقراءة هذا السجل المحفوظ.');
   const result=structuredClone(saved[suffix]);
   if(suffix.split('?')[0]==='/map')for(const point of result.items||[]){
     if(point.observed_at&&Number.isFinite(Date.parse(point.observed_at))){point.age_seconds=Math.max(0,Math.floor((Date.now()-Date.parse(point.observed_at))/1000));point.status=point.age_seconds>point.stale_after_seconds?'stale':'recent';}
@@ -57,7 +58,6 @@ function cachedRead(suffix){
 function carryVerifiedReads(previous){
   const user=state.session.user;
   if(previous.verifiedUser.id!==user.id||previous.verifiedUser.tenant_id!==user.tenant_id)throw new InputError('','النسخة تخص هوية أخرى؛ لا يمكن ربطها بهذا الحساب.');
-  const basePermissions={'/animals':'herd.read','/feed-lots':'operations.read','/feed-issues':'operations.read','/cost-summary':'operations.read'};
   for(const currentFarm of state.session.farms){
     const old=previous.farmData[currentFarm.id];if(!old)continue;
     const permits=permission=>currentFarm.permissions?.includes(permission);
@@ -66,12 +66,7 @@ function carryVerifiedReads(previous){
       const path=suffix.split('?')[0];if(liveAuthorityRead(suffix))continue;
       const oldFarm=previous.farms.find(entry=>entry.id===currentFarm.id);
       if((path==='/supply/outbox'||/^\/material-lots\/[^/]+\/movements$/.test(path))&&JSON.stringify([...(oldFarm?.permissions||[])].sort())!==JSON.stringify([...(currentFarm.permissions||[])].sort()))continue;
-      const route=collections.find(candidate=>{
-        const parts=path.split('/'),pattern=candidate.path.split('/');
-        return parts.length===pattern.length&&pattern.every((part,index)=>part.startsWith('{$')?parts[index]&&/^[a-zA-Z0-9_-]+$/.test(parts[index]):part===parts[index]);
-      });
-      const permission=basePermissions[path]||route?.permission;
-      if(permission&&permits(permission)&&(!route?.permissions||route.permissions.every(permits)))(data.collections??={})[suffix]=value;
+      if(readAllowed(suffix,value,permits))(data.collections??={})[suffix]=value;
     }
     for(const [dataset,permission] of Object.entries({animals:'herd.read',groups:'herd.read',lots:'operations.read',issues:'operations.read',costs:'operations.read'})){
       if(permits(permission)&&Object.hasOwn(old,dataset))data[dataset]=old[dataset];
@@ -81,7 +76,7 @@ function carryVerifiedReads(previous){
   }
 }
 function rememberRead(suffix,value,owner=scope()){
-  if(!state.session||state.offlineMode||owner!==scope()||liveAuthorityRead(suffix))return;
+  if(!state.session||state.offlineMode||owner!==scope()||!readAllowed(suffix,value,canWrite))return;
   const data=state.readData[state.farmId]??={};
   (data.collections??={})[suffix]=structuredClone(value);
   const dataset={'/animals':'animals','/feed-lots':'lots','/feed-issues':'issues','/cost-summary':'costs','/groups':'groups'}[suffix];
@@ -156,7 +151,11 @@ function validSession(session) {
 
 async function establishSession(session,{offlineSnapshot=null}={}) {
   if (!offlineSnapshot&&!validSession(session)) throw new ApiError(502, "invalid_response", "Invalid session response");
-  if(!offlineSnapshot)vault.lock();
+  if(!offlineSnapshot){
+    vault.lock();
+    const authority=await vault.noteVerifiedSession(session);
+    if(authority.changed)authChannel?.postMessage({type:'changed'});
+  }
   ledger.deactivate();
   invalidateContext(); state.serial += 1; state.session = session;
   state.offlineMode=!!offlineSnapshot;
@@ -382,6 +381,9 @@ async function sendIntent(intent, formKind = null) {
     try{
       if (error instanceof UncertainResultError) await ledger.uncertain(intent);
       else if(error instanceof ApiError&&[401,403,408,429].includes(error.status))await ledger.defer(intent);
+      // A queued retry has no editable form to retain its rejected data. Keep
+      // the original intent reviewable; a reviewed correction needs a new key.
+      else if(error instanceof ApiError&&error.status===409&&!formKind)await ledger.conflict(intent,{code:error.code,message:friendlyError(error)});
       else await ledger.reject(intent);
     }
     catch(storageError){notify(friendlyError(storageError),'warning');}
@@ -477,7 +479,12 @@ $('#vault-form').addEventListener('submit',async event=>{
   try{
     if($('#vault-action').value==='setup')await vault.setup(username,phrase,readSnapshot());
     else {
-      const previous=await vault.unlock(username,phrase);
+      const current=await api.request('/api/session');
+      if(!validSession(current))throw new ApiError(502,'invalid_response','Invalid session response');
+      await vault.noteVerifiedSession(current);
+      if(current.user.id!==state.session?.user.id||current.user.tenant_id!==state.session?.user.tenant_id||JSON.stringify(current.farms)!==JSON.stringify(state.session?.farms))
+        throw new InputError('','تغير الحساب أو الصلاحيات. حدّث الصفحة ثم افتح النسخة المحلية من جديد.');
+      const previous=await vault.unlockVerified(current,phrase);
       if(captured!==state.serial){vault.lock();return;}
       carryVerifiedReads(previous);
     }

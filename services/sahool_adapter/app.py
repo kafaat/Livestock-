@@ -78,7 +78,7 @@ def create_app(db_path, access_client, *, sahool_url=None, mappings_file=None, t
     mappings = load_mapping(mappings_file) if configured else {}
     if configured:
         credential(token_file)  # Fail closed at startup; reread for explicit rotation.
-    app = FastAPI(title='Optional SAHOOL adapter',version='7.0.0')
+    app = FastAPI(title='Optional SAHOOL adapter',version='8.0.0')
     install_errors(app)
     app.state.database = db
 

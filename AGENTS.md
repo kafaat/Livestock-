@@ -20,3 +20,11 @@ No provider calls, production credentials, or deployment without its concrete sc
 Runtime state and evidence belong outside source. Keep credentials out of logs.
 Tests must prove user behavior/invariants, not merely inspect implementation text.
 
+## Current continuation
+
+The v8 work continues verified v7 commit
+`5a0f01db2f98282b01e9bd404dd0d654de8a5c93`. Read
+`docs/IMPLEMENTATION_PLAN_v8.md` for current ownership and invariants. Preserve
+earlier frozen source and evidence. The final gate runs the full catalog on a
+fresh immutable source copy; per-slice results do not replace that gate.
+

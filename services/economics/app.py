@@ -232,7 +232,7 @@ def authenticated_data(raw,headers):
 def create_app(db_path, access_client, *, clock=now_utc, stale_after_seconds=3600, core_client=None, supply_client=None):
     db = Database(db_path)
     db.initialize(SCHEMA)
-    app = FastAPI(title="Livestock Economics",version="7.0.0")
+    app = FastAPI(title="Livestock Economics",version="8.0.0")
     install_errors(app)
     app.state.db = db
 
@@ -429,6 +429,8 @@ def create_app(db_path, access_client, *, clock=now_utc, stale_after_seconds=360
     install_milk_cost(app,db,authorize,now,core_client,supply_client)
     from services.economics.operational_report import install as install_operational_report
     install_operational_report(app,db,authorize,now,core_client,supply_client)
+    from services.economics.farm_cycle import install as install_farm_cycle
+    install_farm_cycle(app,db,authorize,now,core_client,supply_client)
     return app
 
 

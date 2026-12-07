@@ -155,11 +155,67 @@ class Assignment(Receipt,c.Assignment):
 
 
 class Task(Receipt,c.Task):
-    pass
+    follow_up_case_id: str | None = None
+    animal_id: str | None = None
+    visibility: Literal["general", "clinical"] | None = None
 
 
 class Execution(Receipt,c.Execution):
     task_id: str
+    category: Literal["general", "clinical"] = "general"
+
+
+class FollowUpSource(BaseModel):
+    producer: Literal["livestock-core", "tracking-service"]
+    resource_kind: Literal["health_observation", "tracking_alert"]
+    resource_id: str
+    version: int
+    animal_id: str
+    farm_id: str
+    observed_at: str
+    recorded_at: str
+    captured_at: str
+    recorded_by: str | None
+    source_reference: str
+    observation: str
+    review_outcome: str | None = None
+    reviewed_at: str | None = None
+    reviewer_id: str | None = None
+
+
+class FollowUpOutcome(Receipt):
+    case_id: str
+    animal_id: str
+    category: Literal["general", "clinical"]
+    state: Literal["open", "closed"]
+    occurred_at: str
+    source: str
+    outcome: Literal["resolved", "needs_follow_up", "referred", "dismissed", "uncertain"]
+    task_outcome: Literal["completed", "partial", "failed"]
+    note: str
+    task_id: str
+    execution_id: str
+    health_record_id: str | None
+    basis: Literal["explicit_human_outcome"]
+
+
+class FollowUpCase(Receipt):
+    animal_id: str
+    category: Literal["general", "clinical"]
+    source_kind: Literal["tracking_alert", "health_observation"]
+    source_id: str
+    source_snapshot: FollowUpSource
+    opened_at: str
+    source: str
+    note: str
+    task_title: str
+    due_at: str
+    task_id: str
+    health_case_id: str | None
+    basis: Literal["explicit_human_follow_up"]
+    state: Literal["open", "closed"]
+    task: Task
+    latest_outcome: FollowUpOutcome | None
 
 
 class Attachment(Receipt):
@@ -168,6 +224,7 @@ class Attachment(Receipt):
     media_type: str
     size_bytes: int
     sha256: str
+    category: Literal["general", "clinical"] = "general"
 
 
 class HistoricalEvent(BaseModel):
@@ -210,6 +267,8 @@ OUTPUTS = {
     "grazing/assignments":Assignment,
     "tasks":Task,
     "tasks/{resource_id}/executions":Execution,
+    "follow-up/cases":FollowUpCase,
+    "follow-up/cases/{resource_id}/outcomes":FollowUpOutcome,
     "attachments":Attachment,
 }
 

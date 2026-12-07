@@ -56,7 +56,7 @@ def create_app(*,access_url:str,herd_url:str,operations_url:str,public_origin:st
           if value is not None}
     cookie_name="__Host-livestock_session" if secure else "livestock_local_session"
     binding_cookie="__Host-livestock_oidc" if secure else "livestock_local_oidc"
-    app=FastAPI(title="Livestock web",version="7.0.0",docs_url=None,redoc_url=None)
+    app=FastAPI(title="Livestock web",version="8.0.0",docs_url=None,redoc_url=None)
     app.state.cookie_name=cookie_name
 
     @app.middleware('http')

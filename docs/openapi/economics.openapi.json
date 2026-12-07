@@ -406,7 +406,7 @@
   },
   "info": {
     "title": "Livestock Economics",
-    "version": "7.0.0"
+    "version": "8.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -814,6 +814,120 @@
           }
         },
         "summary": "Reverse"
+      }
+    },
+    "/v1/farms/{farm_id}/reports/farm-cycle": {
+      "get": {
+        "operationId": "report_v1_farms__farm_id__reports_farm_cycle_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from_at",
+            "required": true,
+            "schema": {
+              "title": "From At",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until_at",
+            "required": true,
+            "schema": {
+              "title": "Until At",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revenue_basis",
+            "required": true,
+            "schema": {
+              "enum": [
+                "sale",
+                "invoice"
+              ],
+              "title": "Revenue Basis",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "species",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "cattle",
+                    "sheep",
+                    "goat"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Species"
+            }
+          },
+          {
+            "in": "query",
+            "name": "activity",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "dairy",
+                    "meat",
+                    "breeding",
+                    "calf_rearing",
+                    "fattening",
+                    "maintenance",
+                    "mixed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Activity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report"
       }
     },
     "/v1/farms/{farm_id}/reports/growth-cost": {

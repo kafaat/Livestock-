@@ -439,7 +439,7 @@ def create_app(db_path, access_client: AccessClient, herd_client: HerdClient, *,
                clock: Callable | None = None, failure_hook: Callable[[str], None] | None = None) -> FastAPI:
     db = Database(db_path)
     initialize(db)
-    app = FastAPI(title="Livestock Supply", version="7.0.0")
+    app = FastAPI(title="Livestock Supply", version="8.0.0")
     install_errors(app)
     app.state.db = db
 

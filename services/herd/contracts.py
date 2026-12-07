@@ -280,6 +280,34 @@ class Execution(StrictInput):
     note: Text
 
 
+class FollowUpCreate(StrictInput):
+    animal_id: Identifier
+    category: Literal["general", "clinical"]
+    source_kind: Literal["tracking_alert", "health_observation"]
+    source_id: Identifier
+    expected_source_version: Version
+    opened_at: Time
+    source: Text
+    note: Text
+    task_title: Text
+    due_at: Time
+
+    @model_validator(mode="after")
+    def clinical_source(self):
+        if self.source_kind == "health_observation" and self.category != "clinical":
+            raise ValueError("A health observation may only create a clinical follow-up.")
+        return self
+
+
+class FollowUpOutcome(StrictInput):
+    expected_version: Version
+    occurred_at: Time
+    source: Text
+    outcome: Literal["resolved", "needs_follow_up", "referred", "dismissed", "uncertain"]
+    task_outcome: Literal["completed", "partial", "failed"]
+    note: Text
+
+
 class Attachment(StrictInput):
     resource_type: Literal["animal","group","task"]
     resource_id: Identifier

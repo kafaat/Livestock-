@@ -166,9 +166,10 @@ export function renderCosts(resource, onRefresh) {
 export function renderPending(entries, { busy, onRetry, onCancel }) {
   $("#pending-requests").hidden = entries.length === 0;
   const target = $("#pending-list"); target.replaceChildren();
-  for (const { intent, state } of entries) {
+  for (const { intent, state, conflict } of entries) {
     const card = element("article", "pending-card");
-    card.append(element("h3", "", intent.label), element("p", "", state === "sending" ? "الطلب قيد الإرسال أو تنتظر محاولته انتهاء المهلة. يُحفظ مفتاحه نفسه." : state==='ready'?'محفوظ على هذا الجهاز ولم يبدأ إرساله.':'لم يصل تأكيد الحفظ. قد يكون الطلب قد حُفظ بالفعل. إعادة المحاولة ترسل البيانات الأصلية نفسها دون إنشاء طلب جديد.'));
+    card.append(element("h3", "", intent.label), element("p", "", state === "sending" ? "الطلب قيد الإرسال أو تنتظر محاولته انتهاء المهلة. يُحفظ مفتاحه نفسه." : state==='ready'?'محفوظ على هذا الجهاز ولم يبدأ إرساله.':state==='conflict'?'أعاد الخادم تعارضًا. راجع البيانات الأصلية والسجلات الحالية، ثم أنهِ المتابعة وافتح إجراءً مصححًا عند الحاجة. إعادة المحاولة تحتفظ بالمفتاح والبيانات والنسخة الأصلية.':'لم يصل تأكيد الحفظ. قد يكون الطلب قد حُفظ بالفعل. إعادة المحاولة ترسل البيانات الأصلية نفسها دون إنشاء طلب جديد.'));
+    if(state==='conflict'&&conflict?.message)card.append(element('p','notice notice-warning',conflict.message));
     const details = element("details"); details.append(element("summary", "", "مراجعة البيانات المرسلة"));
     const list = element("dl");
     for (const [label, value] of intent.summary) list.append(element("dt", "", label), element("dd", "", value));

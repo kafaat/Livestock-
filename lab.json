@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "project_id": "livestock-standalone-v7",
+  "project_id": "livestock-standalone-v8",
   "stages": [
     {
       "id": "python",
@@ -10,11 +10,17 @@
         "tools/run_unittest.py"
       ],
       "cwd": ".",
-      "timeout_seconds": 360,
+      "timeout_seconds": 600,
       "env_allowlist": [
         "LIVESTOCK_PG_BIN",
         "CHROMIUM_BIN",
-        "LIVESTOCK_RUNTIME_EVIDENCE_DIR"
+        "LIVESTOCK_RUNTIME_EVIDENCE_DIR",
+        "LIVESTOCK_ALERT_EVIDENCE_DIR",
+        "LIVESTOCK_OFFLINE_EVIDENCE_DIR",
+        "LIVESTOCK_MIXED_EVIDENCE_DIR",
+        "LIVESTOCK_MIXED_REVIEW_EVIDENCE_DIR",
+        "LIVESTOCK_REVIEW_WEB_EVIDENCE_DIR",
+        "LIVESTOCK_FOLLOWUP_REVIEW_EVIDENCE_DIR"
       ],
       "junit_report": true,
       "pytest_events": false

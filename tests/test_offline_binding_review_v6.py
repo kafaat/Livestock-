@@ -26,6 +26,7 @@ class OfflineBindingTests(unittest.IsolatedAsyncioTestCase):
             const {ReadVault}=await import('/static/read-vault.mjs');
             const vault=new ReadVault();
             const session=await (await fetch('/api/session')).json();
+            await vault.noteVerifiedSession(session);
             const farmData={};
             for(const current of [farm,retained,removed,clinical]){
                 const collections={};farmData[current]={collections};

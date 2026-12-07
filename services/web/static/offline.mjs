@@ -124,6 +124,12 @@ export class DurableIntentLedger {
     });
   }
   async uncertain(intent){await this.change(intent,row=>{if(row.lease_owner!==this.tab)throw new IntentConflictError();row.state='uncertain';row.lease_until=0;});}
+  async conflict(intent,{code,message}={}){await this.change(intent,row=>{
+    if(row.lease_owner!==this.tab)throw new IntentConflictError();
+    row.state='conflict';row.lease_until=0;
+    row.conflict={code:typeof code==='string'&&/^[A-Za-z0-9._:-]{1,80}$/.test(code)?code:'conflict',
+      message:typeof message==='string'?message.slice(0,800):''};
+  });}
   async defer(intent){await this.change(intent,row=>{if(row.lease_owner!==this.tab)throw new IntentConflictError();row.state=row.retrying?'uncertain':'ready';row.lease_until=0;});}
   async complete(intent,receipt={}){await this.change(intent,row=>{
     if(row.lease_owner!==this.tab)throw new IntentConflictError();

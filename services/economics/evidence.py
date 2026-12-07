@@ -61,6 +61,39 @@ class CoreEvidenceClient(_OwnerClient):
                 return items
         raise protocol_error()
 
+    async def get_farm_cycle_evidence(self,token,farm_id,from_at,until_at):
+        """Finite owner reads; no inferred farm total or cross-owner snapshot."""
+        from services.economics.app import timestamp
+        start,end=timestamp(from_at),timestamp(until_at)
+        plans=await self._collection(token,farm_id,"grazing/plans")
+        matching=[plan for plan in plans if timestamp(plan["starts_at"])<end and timestamp(plan["ends_at"])>start]
+        if len(matching)>100:
+            raise DomainError(503,"EVIDENCE_LIMIT","عدد خطط الفترة يتجاوز حد التقرير؛ ضيّق الفترة.")
+        snapshots={}
+        for plan in matching:
+            when=max(start,timestamp(plan["starts_at"])).isoformat()
+            key=(plan["group_id"],when)
+            if key not in snapshots:
+                snapshot=await self._read(token,farm_id,"groups/"+quote(plan["group_id"],safe="")+"/snapshot",{"as_of":when})
+                if (snapshot.get("farm_id")!=farm_id or snapshot.get("group_id")!=plan["group_id"]
+                        or snapshot.get("source")!="livestock-core" or timestamp(snapshot.get("as_of"))!=timestamp(when)):
+                    raise protocol_error()
+                snapshots[key]=snapshot
+            plan["group_snapshot"]=snapshots[key]
+        sessions=await self._collection(token,farm_id,"milk/sessions")
+        selected=[session for session in sessions if timestamp(session["interval_start"])<end
+                  and timestamp(session["interval_end"])>start]
+        if len(selected)>100:
+            raise DomainError(503,"EVIDENCE_LIMIT","عدد جلسات الحليب يتجاوز حد التقرير؛ ضيّق الفترة.")
+        reconciliations=[]
+        for session in selected:
+            view=await self.get_milk_reconciliation(token,farm_id,session["id"])
+            if view["session"]!=session:
+                raise protocol_error()
+            reconciliations.append(view)
+        return {"operational":{"known_plans":plans},"known_sessions":sessions,"milk":reconciliations,
+                "read_scope":"authorized_bounded_owner_reads_not_atomic_farm_snapshot"}
+
     async def get_operational_evidence(self,token,farm_id,from_at,until_at,*,plan_id=None):
         from services.economics.app import timestamp
         start,end=timestamp(from_at),timestamp(until_at)

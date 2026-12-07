@@ -4,7 +4,7 @@ services:
   bootstrap:
     profiles:
       - bootstrap
-    image: livestock-v7-access:local
+    image: livestock-v8-access:local
     build:
       context: ..
       dockerfile: deployment/Dockerfile

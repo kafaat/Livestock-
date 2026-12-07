@@ -68,6 +68,9 @@ ROUTES = (
     Route("herd","grazing/contracts",command=core.GrazingContract,query=PAGE),
     Route("herd","health/records",command=core.Health,query=PAGE),
     Route("herd","health/withdrawal-policies",command=core.Policy,query=PAGE),
+    Route("herd","follow-up/cases",command=core.FollowUpCreate,query=("category",*PAGE)),
+    Route("herd","follow-up/cases/{resource_id}"),
+    Route("herd","follow-up/cases/{resource_id}/outcomes",command=core.FollowUpOutcome,query=PAGE),
     Route("herd","milk/observations",command=core.Milk,query=PAGE),
     Route("herd","milk/sessions",command=core.MilkSession,query=PAGE),
     Route("herd","milk/sessions/{session_id}/dispositions",False,core.MilkDisposition),
@@ -80,11 +83,11 @@ ROUTES = (
     Route("herd","grazing/plans",command=core.GrazingPlan,query=PAGE),
     Route("herd","grazing-plans",command=core.GrazingPlan,query=PAGE,upstream="grazing/plans"),
     Route("herd","grazing/assignments",command=core.Assignment,query=PAGE),
-    Route("herd","tasks",command=core.Task,query=PAGE),
+    Route("herd","tasks",command=core.Task,query=("include_clinical",*PAGE)),
     Route("herd","tasks/{task_id}/executions",command=core.Execution,query=PAGE),
     Route("herd","boundaries",command=core.Boundary,query=PAGE),
     Route("herd","boundaries/{boundary_id}/versions",command=core.BoundaryRevision,query=PAGE),
-    Route("herd","attachments",command=core.Attachment,query=PAGE),
+    Route("herd","attachments",command=core.Attachment,query=("include_clinical",*PAGE)),
     Route("herd","attachments/{attachment_id}",binary=True),
     Route("herd","events:batch",False,core.Batch),
     Route("operations","feed-lots",command=FeedLotInput),
@@ -110,6 +113,7 @@ ROUTES = (
     Route("economics","reports/growth-cost",query=("animal_id","first_weight_id","last_weight_id","activity"),required_query=("animal_id","activity")),
     Route("economics","reports/milk-cost",query=("session_id",),required_query=("session_id",)),
     Route("economics","reports/operations",query=("from_at","until_at","plan_id","species","activity")),
+    Route("economics","reports/farm-cycle",query=("from_at","until_at","revenue_basis","species","activity")),
     Route("tracking","devices",command=tracking.Device,query=PAGE),
     Route("tracking","device-assignments",command=tracking.Assignment,query=("device_id",*PAGE)),
     Route("tracking","telemetry:batch",False,tracking.Batch),
@@ -147,7 +151,7 @@ def public_signature(route,method):
         args.append(Parameter("payload",keyword,annotation=browser_body(route.command)))
     else:
         for name in route.query:
-            kind = UUID if name.endswith("_id") else str if name in {"as_of","from_at","until_at","revenue_basis","activity","species"} else int
+            kind = UUID if name.endswith("_id") else bool if name=="include_clinical" else str if name in {"as_of","from_at","until_at","revenue_basis","activity","species","category"} else int
             required = name in {"first_weight_id","last_weight_id","from_at","until_at","revenue_basis"} or name in route.required_query
             args.append(Parameter(name,keyword,annotation=kind if required else kind | None,
                                   default=Query(... if required else None)))

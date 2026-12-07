@@ -150,6 +150,25 @@ export const readQueries = [
     ]
   },
   {
+    "path": "/follow-up/cases",
+    "query": [
+      "category",
+      "limit",
+      "offset"
+    ]
+  },
+  {
+    "path": "/follow-up/cases/{resource_id}",
+    "query": []
+  },
+  {
+    "path": "/follow-up/cases/{resource_id}/outcomes",
+    "query": [
+      "limit",
+      "offset"
+    ]
+  },
+  {
     "path": "/milk/observations",
     "query": [
       "limit",
@@ -212,6 +231,7 @@ export const readQueries = [
   {
     "path": "/tasks",
     "query": [
+      "include_clinical",
       "limit",
       "offset"
     ]
@@ -240,6 +260,7 @@ export const readQueries = [
   {
     "path": "/attachments",
     "query": [
+      "include_clinical",
       "limit",
       "offset"
     ]
@@ -321,6 +342,16 @@ export const readQueries = [
       "from_at",
       "until_at",
       "plan_id",
+      "species",
+      "activity"
+    ]
+  },
+  {
+    "path": "/reports/farm-cycle",
+    "query": [
+      "from_at",
+      "until_at",
+      "revenue_basis",
       "species",
       "activity"
     ]

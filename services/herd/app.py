@@ -26,13 +26,15 @@ def create_app(
     *,
     clock: Callable[[], datetime | str] | None = None,
     attachment_dir: str | Path | None = None,
+    tracking_client=None,
 ) -> FastAPI:
     database = Database(db_path)
     initialize(database)
-    app = FastAPI(title="Livestock Core", version="7.0.0")
+    app = FastAPI(title="Livestock Core", version="8.0.0")
     install_errors(app)
     app.state.database = database
     app.state.access_client = access_client
+    app.state.tracking_client = tracking_client
 
     def current_time() -> datetime:
         value = (clock or now_utc)()

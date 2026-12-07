@@ -1,7 +1,7 @@
 """Recorded husbandry, clinical evidence, milk measurement, and grazing execution."""
 import json
 
-from services.herd import boundaries, lactations, clinical
+from services.herd import boundaries, lactations, clinical, task_visibility
 from services.herd.store import SCOPE, fail, interval, utc
 
 
@@ -83,6 +83,12 @@ def task(s, ident, body):
 
 
 def execution(s, ident, body):
-    s.fact("tasks",ident)
+    task = s.fact("tasks",ident)
+    task_visibility.require_task(s,task,"health.write")
     s.past(body.occurred_at)
-    return s.record("task.executions",ident,{**body.model_dump(),"task_id":ident},body.occurred_at)
+    if task.get("follow_up_case_id"):
+        case = s.fact("follow-up/cases",task["follow_up_case_id"])
+        if utc(body.occurred_at) < utc(case["opened_at"]):
+            fail("follow_up_execution_time","Task execution cannot precede the linked follow-up opening.",409)
+    return s.record("task.executions",ident,{**body.model_dump(),"task_id":ident,
+        "category":"clinical" if task_visibility.clinical_task(s,task) else "general"},body.occurred_at)

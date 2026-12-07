@@ -29,7 +29,7 @@ def utc(value):
 def create_app(db_path, access_client, herd_client, *, clock=None):
     db = Database(db_path)
     db.initialize(SCHEMA)
-    app = FastAPI(title='Livestock Tracking', version='7.0.0')
+    app = FastAPI(title='Livestock Tracking', version='8.0.0')
     app.state.database = db
     install_errors(app)
 
@@ -302,7 +302,8 @@ def create_app(db_path, access_client, herd_client, *, clock=None):
         at = observed(body.observed_at)
         def apply(con):
             result = {**body.model_dump(), 'id': str(uuid4()), 'farm_id': farm_id, 'version': 1,
-                      'status': 'awaiting_review', 'clinical_diagnosis': None, 'recorded_at': now().isoformat()}
+                      'status': 'awaiting_review', 'clinical_diagnosis': None, 'recorded_at': now().isoformat(),
+                      'recorded_by': p.actor_id}
             con.execute('INSERT INTO tracking_alerts VALUES(?,?,?,?,?,?)',
                         (result['id'], *args(p), body.animal_id, 1, canonical_json(result)))
             event(con, p, key, 'tracking.observation.flagged', result, at)

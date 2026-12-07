@@ -2,6 +2,7 @@
 import json
 
 from services.herd.store import SCOPE, expect_version, fail, interval, utc
+from services.herd import task_visibility
 
 
 def state(s, grant):
@@ -42,7 +43,9 @@ def grant(s, ident, body):
     else:
         if body.can_locate:
             fail("invalid_location_grant", "Only an animal may grant access to location.")
-        s.fact("tasks", body.resource_id)
+        task = s.fact("tasks", body.resource_id)
+        if task_visibility.clinical_task(s,task):
+            fail("clinical_task_not_shareable", "Clinical follow-up tasks cannot be shared through general task grants.")
     for existing in records(s, body.grantee_id):
         if (existing["state"] != "revoked" and existing["resource_type"] == body.resource_type
                 and existing["resource_id"] == body.resource_id and utc(existing["valid_from"]) < utc(body.valid_until)
@@ -67,6 +70,8 @@ def visible(s, resource_type, limit, offset):
     for grant in records(s, s.p.actor_id):
         if grant["state"] != "active" or grant["resource_type"] != resource_type:
             continue
+        if resource_type == "task" and task_visibility.clinical_task(s,s.fact("tasks",grant["resource_id"])):
+            continue
         if position >= offset:
             if resource_type == "animal":
                 row = s.animal(grant["resource_id"])
@@ -84,6 +89,8 @@ def visible(s, resource_type, limit, offset):
 
 
 def require_execution(s, task_id, occurred_at):
+    if task_visibility.clinical_task(s,s.fact("tasks",task_id)):
+        fail("shared_task_unavailable", "Task execution is not shared with this account.", 404)
     for grant in records(s, s.p.actor_id):
         if (grant["state"] == "active" and grant["resource_type"] == "task" and grant["resource_id"] == task_id
                 and grant["can_execute"] and utc(grant["valid_from"]) <= utc(occurred_at) < utc(grant["valid_until"])):
