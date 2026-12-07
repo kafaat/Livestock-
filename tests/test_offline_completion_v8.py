@@ -50,7 +50,7 @@ class OfflineCompletionV8Tests(unittest.IsolatedAsyncioTestCase):
             cls.process.terminate()
         cls.process.communicate(timeout=20)
         if getattr(cls, "evidence_root", None):
-            shutil.copytree(cls.logs, cls.evidence_root / "native-service-logs", dirs_exist_ok=True)
+            shutil.copytree(cls.logs, cls.evidence_root / "offline-service-logs", dirs_exist_ok=True)
         cls.temporary.cleanup()
 
     async def asyncSetUp(self):
