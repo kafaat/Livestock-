@@ -8688,7 +8688,7 @@
   },
   "info": {
     "title": "Livestock Core",
-    "version": "8.0.0"
+    "version": "9.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9819,6 +9819,64 @@
           }
         },
         "summary": "Boundary.Recorded"
+      }
+    },
+    "/v1/farms/{farm_id}/boundaries/{resource_id}/at": {
+      "get": {
+        "operationId": "boundary_at_v1_farms__farm_id__boundaries__resource_id__at_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at",
+            "required": true,
+            "schema": {
+              "title": "At",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Boundary-Output"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Boundary At"
       }
     },
     "/v1/farms/{farm_id}/boundaries/{resource_id}/versions": {

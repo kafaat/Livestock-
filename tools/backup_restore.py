@@ -14,6 +14,7 @@ from uuid import UUID
 
 
 DATABASES = tuple(name + ".sqlite3" for name in ("access", "herd", "operations", "economics", "tracking", "adapter"))
+ATTACHMENT_DIRS = ("attachments", "herd.sqlite3.attachments")
 
 
 @contextmanager
@@ -91,6 +92,47 @@ def copy_attachments(source, target):
     return paths
 
 
+def validate_sqlite_snapshot(root):
+    """Check captured databases and media against Core's committed metadata.
+
+    Checksums alone describe the files present, not whether referenced media is
+    absent or already damaged. Validate the private copy before publishing it.
+    Legacy owner databases without core_facts remain supported.
+    """
+    for name in DATABASES:
+        path = root / name
+        if not path.exists():
+            continue
+        try:
+            with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as con:
+                if con.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                    raise ValueError("SQLite snapshot integrity check failed.")
+                if name != "herd.sqlite3" or not con.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_facts'").fetchone():
+                    continue
+                for ident, raw in con.execute("SELECT id,result_json FROM core_facts WHERE kind='attachments'"):
+                    try:
+                        meta = json.loads(raw)
+                        valid = (str(UUID(ident)) == ident and isinstance(meta, dict)
+                                 and type(meta.get("size_bytes")) is int and meta["size_bytes"] > 0
+                                 and isinstance(meta.get("sha256"), str) and len(meta["sha256"]) == 64
+                                 and all(c in "0123456789abcdef" for c in meta["sha256"]))
+                    except (ValueError, TypeError, AttributeError):
+                        valid = False
+                    if not valid:
+                        raise ValueError("Attachment metadata is invalid.")
+                    media = [root / folder / ident for folder in ATTACHMENT_DIRS
+                             if (root / folder / ident).exists() or (root / folder / ident).is_symlink()]
+                    if not media:
+                        raise ValueError("Attachment required by a committed database fact is missing.")
+                    for item in media:
+                        ordinary_file(item)
+                        if item.stat().st_size != meta["size_bytes"] or checksum(item) != meta["sha256"]:
+                            raise ValueError("Attachment differs from its committed database fact.")
+        except sqlite3.DatabaseError:
+            raise ValueError("SQLite snapshot integrity check failed.") from None
+
+
 def backup_sqlite(state, destination):
     state, destination = Path(state).resolve(strict=True), Path(destination).absolute()
     if destination.resolve().is_relative_to(state):
@@ -105,8 +147,9 @@ def backup_sqlite(state, destination):
                 files.append(target)
         if not files:
             raise ValueError("No service databases found.")
-        for name in ("attachments", "herd.sqlite3.attachments"):
+        for name in ATTACHMENT_DIRS:
             files.extend(copy_attachments(state/name, destination/name))
+        validate_sqlite_snapshot(destination)
         return write_manifest(destination, "sqlite", files)
 
 
@@ -121,7 +164,7 @@ def validated_manifest(root, kind):
         raise ValueError("Missing database in backup manifest.")
     for name, digest in entries.items():
         relative = Path(name)
-        allowed = (name in DATABASES or len(relative.parts) > 1 and relative.parts[0] in ("attachments", "herd.sqlite3.attachments")
+        allowed = (name in DATABASES or len(relative.parts) > 1 and relative.parts[0] in ATTACHMENT_DIRS
                    if kind == "sqlite" else name == "service.dump" or len(relative.parts)==2 and relative.parts[0]=="attachments")
         if kind == "postgres" and len(relative.parts)==2 and str(UUID(relative.name)) != relative.name:
             raise ValueError("Noncanonical media identifier.")
@@ -144,6 +187,7 @@ def restore_sqlite(source, destination):
             copy_file(source / name, destination / name)
             if checksum(destination / name) != digest:
                 raise ValueError("Restore verification failed.")
+        validate_sqlite_snapshot(destination)
 
 
 def pg_environment(dsn):

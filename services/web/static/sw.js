@@ -1,5 +1,5 @@
 /* Cache the public application shell only. Authenticated API data never enters CacheStorage. */
-const VERSION='livestock-shell-v8-20261207-a';
+const VERSION='livestock-shell-v9-20261207-a';
 const ASSETS=['/','/static/app.mjs','/static/api.mjs','/static/intent.mjs','/static/offline.mjs',
   '/static/read-vault.mjs','/static/read-policy.mjs','/static/read-options.mjs','/static/read-queries.mjs','/static/serialization.mjs','/static/ui.mjs','/static/forms.mjs','/static/views.mjs',
   '/static/workbench.mjs','/static/core-catalog.mjs','/static/operations-catalog.mjs','/static/completion-catalog.mjs','/static/continuation-catalog.mjs','/static/styles.css','/static/icon.svg'];

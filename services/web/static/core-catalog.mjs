@@ -279,6 +279,7 @@ export const coreCollections = [
   collection('core-quality-list', 'نتائج عينات الحليب', 'milk', '/milk/quality'),
   collection('core-boundaries', 'أحدث حدود المراعي', 'grazing', '/boundaries'),
   collection('core-boundary-history', 'إصدارات حدود المرعى', 'grazing', '/boundaries/{$record_id}/versions', [recordPath('معرّف الحدود الثابت')]),
+  collection('core-boundary-at', 'حدود المرعى السارية في وقت محدد', 'grazing', '/boundaries/{$record_id}/at', [recordPath('معرّف الحدود الثابت'), field('at', 'وقت الرصد أو الواقعة', 'datetime')]),
   collection('core-plans', 'خطط الرعي', 'grazing', '/grazing/plans'),
   collection('core-assignments', 'إسنادات المراعي المؤرخة', 'grazing', '/grazing/assignments'),
   collection('core-tasks', 'مهام العمل', 'grazing', '/tasks'),

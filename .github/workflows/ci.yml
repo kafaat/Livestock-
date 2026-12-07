@@ -27,10 +27,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ci-evidence"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=all)"
           {
             git log -1 --format='commit=%H%ntree=%T%nparents=%P'
             sha256sum lab.json requirements.lock deployment/requirements-{v6,browser}.lock .github/workflows/ci.yml
           } > "$RUNNER_TEMP/ci-evidence/source.txt"
+          git ls-files -z | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/ci-evidence/source-files.sha256"
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.12'
@@ -90,6 +92,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           git diff --exit-code HEAD --
+          test -z "$(git status --porcelain --untracked-files=all)"
+          sha256sum --check --quiet "$RUNNER_TEMP/ci-evidence/source-files.sha256"
           cd "$RUNNER_TEMP/ci-evidence"
           find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
           test -s python.xml && test -s frontend.xml && test -s native/native.junit.xml
@@ -115,6 +119,30 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git log -1 --format='commit=%H%ntree=%T' > "$RUNNER_TEMP/compose-evidence/source.txt"
           bash tests/ci_compose_smoke.sh 2>&1 | tee "$RUNNER_TEMP/compose-evidence/compose.log"
+      - name: Bind Compose source, images, persistence and cleanup receipts
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          git diff --exit-code HEAD -- || status=1
+          test -z "$(git status --porcelain --untracked-files=all)" || status=1
+          sha256sum --check --quiet "$RUNNER_TEMP/compose-evidence/source-files.sha256" || status=1
+          cd "$RUNNER_TEMP/compose-evidence"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+          for receipt in source.txt source-files.sha256 engine.txt initial.json recreated.json http-witness.json http-initial.json http-recreated.json comparison.json cleanup.json; do
+            test -s "$receipt" || status=1
+          done
+          python3 - <<'PY' || status=1
+          import json
+          from pathlib import Path
+          cleanup = json.loads(Path("cleanup.json").read_text())
+          comparison = json.loads(Path("comparison.json").read_text())
+          if (cleanup["exit_code"] != 0 or not cleanup["engine_executed"]
+                  or not cleanup["fixture_and_project_cleanup_succeeded"]
+                  or comparison["recreated_containers"] != 6 or comparison["preserved_named_volumes"] != 5
+                  or not comparison["same_images"] or not comparison["original_http_receipt_verified"]):
+              raise SystemExit("The complete Compose receipt set did not pass")
+          PY
+          exit "$status"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

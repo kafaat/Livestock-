@@ -5,6 +5,7 @@ are explicitly identified; a fresh location never proves animal health or motion
 """
 from contextlib import closing
 from datetime import datetime, timezone
+import asyncio
 import json
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -29,7 +30,7 @@ def utc(value):
 def create_app(db_path, access_client, herd_client, *, clock=None):
     db = Database(db_path)
     db.initialize(SCHEMA)
-    app = FastAPI(title='Livestock Tracking', version='8.0.0')
+    app = FastAPI(title='Livestock Tracking', version='9.0.0')
     app.state.database = db
     install_errors(app)
 
@@ -94,6 +95,11 @@ def create_app(db_path, access_client, herd_client, *, clock=None):
         if not isinstance(value, dict) or value.get('id') != ident or value.get('species') not in {'goat','sheep','cattle'}:
             raise DomainError(503, 'CORE_PROTOCOL_ERROR', 'تعذر مطابقة الحيوان من خدمة القطيع.')
         return value
+
+    def assignment_at(con, p, device_id, at):
+        return con.execute(f'SELECT * FROM tracking_assignments WHERE {SCOPE} AND device_id=? '
+                           'AND effective_from<=? AND (effective_to IS NULL OR effective_to>?) '
+                           'ORDER BY effective_from DESC LIMIT 1', (*args(p), device_id, at, at)).fetchone()
 
     @app.get('/health/live')
     async def live():
@@ -161,6 +167,8 @@ def create_app(db_path, access_client, herd_client, *, clock=None):
             bound = earliest_birth_date(birth)
             if bound is not None and offset_datetime(at).date() < bound:
                 raise DomainError(422,'ASSIGNMENT_BEFORE_BIRTH','تاريخ التخصيص يسبق الحد المثبت لميلاد الحيوان.')
+        boundary = (await herd_client.get_boundary_at(bearer_token(request), farm_id, body.boundary_id, at)
+                    if body.boundary_id else None)
         def apply(con):
             device = find(con, p, 'tracking_devices', body.device_id, 'DEVICE_NOT_FOUND')
             if device['version'] != body.expected_version:
@@ -177,6 +185,7 @@ def create_app(db_path, access_client, herd_client, *, clock=None):
             version = device['version'] + 1
             result = {**body.model_dump(exclude={'expected_version'}), 'id': str(uuid4()), 'farm_id': farm_id,
                       'species': value['species'], 'effective_from': at, 'effective_to': None,
+                      'boundary_at_assignment': boundary,
                       'version': version, 'recorded_at': now().isoformat(), 'recorded_by': p.actor_id}
             if active:
                 con.execute(f'UPDATE tracking_assignments SET effective_to=? WHERE {SCOPE} AND id=?', (at, *args(p), active['id']))
@@ -192,6 +201,49 @@ def create_app(db_path, access_client, herd_client, *, clock=None):
         p = await authorize(request, farm_id, 'tracking.write')
         key = require_key(request)
         raw = await request.json()
+        previous = probe(p, 'telemetry.batch', key, fingerprint(raw))
+        if previous is not None:
+            return previous
+        # Resolve administrative provenance outside the owning write transaction.
+        # Original events/replays need no live Core dependency. The transaction
+        # rechecks historical assignment identity before using these snapshots.
+        prepared = {}
+        with closing(db.connect(principal=p)) as con:
+            for item in body.events:
+                identity = (item.device_id, item.provider_event_id)
+                digest = fingerprint(item.model_dump())
+                if identity in prepared:
+                    if prepared[identity]['digest'] != digest:
+                        raise DomainError(409, 'PROVIDER_EVENT_CONFLICT', 'معرف القياس مستخدم بقيم مختلفة.')
+                    continue
+                prior = con.execute(f'SELECT request_hash FROM tracking_measurements WHERE {SCOPE} AND device_id=? AND provider_event_id=?',
+                                    (*args(p), *identity)).fetchone()
+                if prior:
+                    if prior['request_hash'] != digest:
+                        raise DomainError(409, 'PROVIDER_EVENT_CONFLICT', 'معرف القياس مستخدم بقيم مختلفة.')
+                    prepared[identity] = {'digest': digest, 'existing': True}
+                    continue
+                find(con, p, 'tracking_devices', item.device_id, 'DEVICE_NOT_FOUND')
+                at = observed(item.observed_at)
+                assignment = assignment_at(con, p, item.device_id, at)
+                assigned = json.loads(assignment['body_json']) if assignment else {}
+                prepared[identity] = {'digest': digest, 'existing': False, 'at': at,
+                                      'assignment_id': assignment['id'] if assignment else None,
+                                      'boundary_id': assigned.get('boundary_id'), 'boundary': None,
+                                      'boundary_resolved_at': None}
+        resolved = {}
+        try:
+            async with asyncio.timeout(15):
+                for context in prepared.values():
+                    if context['existing'] or not context['boundary_id']:
+                        continue
+                    lookup = (context['boundary_id'], context['at'])
+                    if lookup not in resolved:
+                        boundary = await herd_client.get_boundary_at(bearer_token(request), farm_id, *lookup)
+                        resolved[lookup] = (boundary, now().isoformat())
+                    context['boundary'], context['boundary_resolved_at'] = resolved[lookup]
+        except TimeoutError as error:
+            raise DomainError(503, 'BOUNDARY_UNAVAILABLE', 'تعذر التحقق من حدود الدفعة في الوقت المتاح؛ أعد المحاولة.') from error
         def apply(con):
             results = []
             for item in body.events:
@@ -206,13 +258,21 @@ def create_app(db_path, access_client, herd_client, *, clock=None):
                     continue
                 find(con, p, 'tracking_devices', item.device_id, 'DEVICE_NOT_FOUND')
                 at = observed(item.observed_at)
-                assignment = con.execute(f'SELECT * FROM tracking_assignments WHERE {SCOPE} AND device_id=? '
-                                         'AND effective_from<=? AND (effective_to IS NULL OR effective_to>?) '
-                                         'ORDER BY effective_from DESC LIMIT 1', (*args(p), item.device_id, at, at)).fetchone()
+                assignment = assignment_at(con, p, item.device_id, at)
+                context = prepared[(item.device_id, item.provider_event_id)]
+                if context['existing'] or context['assignment_id'] != (assignment['id'] if assignment else None):
+                    raise DomainError(409, 'TRACKING_CONTEXT_CHANGED', 'تغير التخصيص أثناء التحقق من الحدود؛ أعد العملية نفسها.')
+                boundary = context['boundary']
                 result = {**value, 'id': str(uuid4()), 'farm_id': farm_id, 'observed_at': at,
                           'received_at': now().isoformat(), 'animal_id': assignment['animal_id'] if assignment else None,
                           'assignment_id': assignment['id'] if assignment else None,
                           'assignment_version': json.loads(assignment['body_json'])['version'] if assignment else None,
+                          'boundary_id': context['boundary_id'],
+                          'boundary_version': boundary['version'] if boundary else None,
+                          'boundary_snapshot': boundary,
+                          'boundary_status': 'administrative_reference' if boundary else 'not_recorded',
+                          'boundary_resolved_at': context['boundary_resolved_at'],
+                          'boundary_assessment': 'not_evaluated',
                           'ingestion_method': 'operator_import', 'version': 1}
                 con.execute('INSERT INTO tracking_measurements VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                             (result['id'], *args(p), item.device_id, item.provider_event_id, digest,

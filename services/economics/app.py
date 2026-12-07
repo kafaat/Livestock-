@@ -232,7 +232,7 @@ def authenticated_data(raw,headers):
 def create_app(db_path, access_client, *, clock=now_utc, stale_after_seconds=3600, core_client=None, supply_client=None):
     db = Database(db_path)
     db.initialize(SCHEMA)
-    app = FastAPI(title="Livestock Economics",version="8.0.0")
+    app = FastAPI(title="Livestock Economics",version="9.0.0")
     install_errors(app)
     app.state.db = db
 

@@ -74,3 +74,20 @@ def validate_plan(s,body):
 def list_latest(s,limit,offset):
     rows = s.con.execute(f"SELECT result_json FROM (SELECT result_json,subject_id,ROW_NUMBER() OVER (PARTITION BY subject_id ORDER BY occurred_at DESC) AS position FROM core_facts WHERE {SCOPE} AND kind='boundaries') AS ranked WHERE position=1 ORDER BY subject_id LIMIT ? OFFSET ?",(*s.scope,limit,offset))
     return [json.loads(row["result_json"]) for row in rows]
+
+
+def at_time(s, ident, at):
+    """Return the immutable fact effective at the requested time in this scope.
+
+    Version intervals start inclusively and end at the next revision. The
+    caller supplies a stable boundary identity, never an arbitrary fact ID.
+    """
+    initial = s.fact("boundaries", ident)
+    if initial["boundary_id"] != ident:
+        fail("boundary_not_found", "Use the stable boundary identity.", 404)
+    row = s.con.execute(f"SELECT result_json FROM core_facts WHERE {SCOPE} AND kind='boundaries' "
+                        "AND subject_id=? AND occurred_at<=? ORDER BY occurred_at DESC LIMIT 1",
+                        (*s.scope, ident, utc(at))).fetchone()
+    if row is None:
+        fail("boundary_not_effective", "No boundary version was effective at that time.", 404)
+    return json.loads(row["result_json"])

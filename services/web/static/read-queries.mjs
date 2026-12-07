@@ -258,6 +258,12 @@ export const readQueries = [
     ]
   },
   {
+    "path": "/boundaries/{boundary_id}/at",
+    "query": [
+      "at"
+    ]
+  },
+  {
     "path": "/attachments",
     "query": [
       "include_clinical",

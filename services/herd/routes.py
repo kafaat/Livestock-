@@ -365,6 +365,11 @@ def install_core_routes(app,db,authorize,now,attachment_dir):
                 fail("boundary_not_found","Use the stable boundary identity.",404)
             return {"items":store.records("boundaries",limit,offset,str(resource_id))}
 
+    @app.get(PREFIX+"boundaries/{resource_id}/at",response_model=out.Boundary)
+    async def boundary_at(resource_id:UUID,at:c.Time,principal:Annotated[Principal,Depends(read)]):
+        with closing(db.connect(principal=principal)) as con:
+            return boundaries.at_time(Store(con,principal,now()),str(resource_id),at)
+
     @app.get(PREFIX+"tasks/{resource_id}/executions", response_model=out.Page[out.Execution])
     async def executions(request:Request,resource_id: UUID,principal: Annotated[Principal,Depends(read)],limit:Limit=50,offset:Offset=0):
         with closing(db.connect(principal=principal)) as con:

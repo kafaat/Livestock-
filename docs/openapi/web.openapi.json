@@ -5013,6 +5013,17 @@
             "title": "Animal Id",
             "type": "string"
           },
+          "boundary_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundary Id"
+          },
           "device_id": {
             "title": "Device Id",
             "type": "string"
@@ -5793,7 +5804,7 @@
   },
   "info": {
     "title": "Livestock web",
-    "version": "8.0.0"
+    "version": "9.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -7411,6 +7422,63 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Handler"
+      }
+    },
+    "/api/farms/{farm_id}/boundaries/{boundary_id}/at": {
+      "get": {
+        "operationId": "get_api_farms_farm_id_boundaries_boundary_id_at",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "boundary_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Boundary Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at",
+            "required": true,
+            "schema": {
+              "title": "At",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -15707,6 +15775,63 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Handler"
+      }
+    },
+    "/v1/livestock/boundaries/{boundary_id}/at": {
+      "get": {
+        "operationId": "get_v1_livestock_boundaries_boundary_id_at",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "boundary_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Boundary Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "farm_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$",
+              "title": "Farm Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "at",
+            "required": true,
+            "schema": {
+              "title": "At",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

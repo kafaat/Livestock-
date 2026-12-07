@@ -93,7 +93,7 @@ export class Forms {
     if (kind === "void") {
       const tag = animals.find(entry => entry.id === issue.animal_id)?.tag || "حيوان غير متاح";
       const lot = lots.find(entry => entry.id === issue.lot_id)?.name || "دفعة غير متاحة";
-      $("#void-summary").textContent = `${tag} · ${lot} · ${formatDecimal(issue.quantity_kg)} كغ · ${formatDecimal(issue.cost)} ${issue.currency}`;
+      $("#void-summary").textContent = `${tag} · ${lot} · الصرف الأصلي: ${formatDecimal(issue.quantity_kg)} كغ · ${formatDecimal(issue.cost)} ${issue.currency}`;
       $("#void-version").value = String(issue.version);
     }
     form.querySelectorAll('input[type="datetime-local"]').forEach(input => { input.value = localDateTimeValue(); this.timestamp(input); });

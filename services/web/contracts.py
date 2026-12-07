@@ -87,6 +87,7 @@ ROUTES = (
     Route("herd","tasks/{task_id}/executions",command=core.Execution,query=PAGE),
     Route("herd","boundaries",command=core.Boundary,query=PAGE),
     Route("herd","boundaries/{boundary_id}/versions",command=core.BoundaryRevision,query=PAGE),
+    Route("herd","boundaries/{boundary_id}/at",query=("at",),required_query=("at",)),
     Route("herd","attachments",command=core.Attachment,query=("include_clinical",*PAGE)),
     Route("herd","attachments/{attachment_id}",binary=True),
     Route("herd","events:batch",False,core.Batch),
@@ -151,7 +152,7 @@ def public_signature(route,method):
         args.append(Parameter("payload",keyword,annotation=browser_body(route.command)))
     else:
         for name in route.query:
-            kind = UUID if name.endswith("_id") else bool if name=="include_clinical" else str if name in {"as_of","from_at","until_at","revenue_basis","activity","species","category"} else int
+            kind = UUID if name.endswith("_id") else bool if name=="include_clinical" else str if name in {"at","as_of","from_at","until_at","revenue_basis","activity","species","category"} else int
             required = name in {"first_weight_id","last_weight_id","from_at","until_at","revenue_basis"} or name in route.required_query
             args.append(Parameter(name,keyword,annotation=kind if required else kind | None,
                                   default=Query(... if required else None)))

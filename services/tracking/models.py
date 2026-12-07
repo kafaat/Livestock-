@@ -30,9 +30,11 @@ class Assignment(StrictInput):
     effective_from:str
     expected_version:int=Field(ge=1)
     reason:str=Field(min_length=1,max_length=500)
+    boundary_id:str|None=None
     _ids=field_validator('device_id','animal_id')(identifier)
     _time=field_validator('effective_from')(lambda v:(offset_datetime(v),v)[1])
     _reason=field_validator('reason')(nonblank)
+    _boundary=field_validator('boundary_id')(lambda value:identifier(value) if value is not None else None)
 
 
 class Telemetry(StrictInput):

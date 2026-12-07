@@ -88,6 +88,7 @@ herd,GET,/v1/farms/{farm_id}/milk/sessions/{resource_id}/reconciliation,milk_rec
 herd,GET,/v1/farms/{farm_id}/animals/{resource_id}/reproduction-summary,reproduction_summary_v1_farms__farm_id__animals__resource_id__reproduction_summary_get,no
 herd,GET,/v1/farms/{farm_id}/health/records/{resource_id},clinical_fact_v1_farms__farm_id__health_records__resource_id__get,no
 herd,GET,/v1/farms/{farm_id}/animals/{resource_id}/growth,growth_v1_farms__farm_id__animals__resource_id__growth_get,no
+herd,GET,/v1/farms/{farm_id}/boundaries/{resource_id}/at,boundary_at_v1_farms__farm_id__boundaries__resource_id__at_get,no
 herd,GET,/v1/farms/{farm_id}/headcount,farm_headcount_v1_farms__farm_id__headcount_get,no
 herd,GET,/v1/farms/{farm_id}/groups/{resource_id}/snapshot,snapshot_v1_farms__farm_id__groups__resource_id__snapshot_get,no
 herd,GET,/v1/farms/{farm_id}/animals/{resource_id}/history,animal_history_v1_farms__farm_id__animals__resource_id__history_get,no
@@ -326,6 +327,8 @@ web,GET,/api/farms/{farm_id}/boundaries/{boundary_id}/versions,get_api_farms_far
 web,POST,/api/farms/{farm_id}/boundaries/{boundary_id}/versions,post_api_farms_farm_id_boundaries_boundary_id_versions,yes
 web,GET,/v1/livestock/boundaries/{boundary_id}/versions,get_v1_livestock_boundaries_boundary_id_versions,no
 web,POST,/v1/livestock/boundaries/{boundary_id}/versions,post_v1_livestock_boundaries_boundary_id_versions,yes
+web,GET,/api/farms/{farm_id}/boundaries/{boundary_id}/at,get_api_farms_farm_id_boundaries_boundary_id_at,no
+web,GET,/v1/livestock/boundaries/{boundary_id}/at,get_v1_livestock_boundaries_boundary_id_at,no
 web,GET,/api/farms/{farm_id}/attachments,get_api_farms_farm_id_attachments,no
 web,POST,/api/farms/{farm_id}/attachments,post_api_farms_farm_id_attachments,yes
 web,GET,/v1/livestock/attachments,get_v1_livestock_attachments,no

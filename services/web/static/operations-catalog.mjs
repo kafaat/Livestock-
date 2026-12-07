@@ -72,7 +72,7 @@ export const operationActions=[
     f('name','اسم الجهاز'),f('external_id','معرّف الجهاز لدى المزوّد'),f('provider','اسم المزوّد'),
     f('qualified_species','الأنواع المصرّح برصدها','multiselect',true,{options:species,help:'هذا تعريف لنطاق الرصد المسجّل، ولا يثبت تأهيل الجهاز للتحكم الفعلي.'}),f('source_reference','مرجع توثيق الجهاز')
   ],'tracking.write'),
-  action('tracking-assignment','تخصيص جهاز لحيوان','tracking','/device-assignments',[f('device_id','معرّف الجهاز'),f('animal_id','الحيوان','animal'),f('effective_from','بداية التخصيص','datetime'),version,f('reason','سبب التخصيص أو النقل')],'tracking.write'),
+  action('tracking-assignment','تخصيص جهاز لحيوان','tracking','/device-assignments',[f('device_id','معرّف الجهاز'),f('animal_id','الحيوان','animal'),f('effective_from','بداية التخصيص','datetime'),version,f('reason','سبب التخصيص أو النقل'),opt('boundary_id','معرّف حدود المرعى المرجعية','text',{help:'مرجع إداري اختياري. تُحفظ الحدود السارية وقت كل قياس؛ لا يثبت هذا وجود الحيوان داخلها أو تطبيق الجهاز لها.'})],'tracking.write'),
   action('tracking-import','إدخال قياسات مرصودة','tracking','/telemetry:batch',[
     f('events','القياسات من مصدرها','array',true,{fields:[f('provider_event_id','معرّف القياس الأصلي'),f('device_id','معرّف الجهاز'),f('observed_at','وقت الرصد الأصلي','datetime'),
       select('kind','نوع القياس',[['position','موقع'],['heartbeat','إشارة اتصال'],['activity','ملاحظة نشاط']]),
