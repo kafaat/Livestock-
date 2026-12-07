@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "project_id": "livestock-standalone-v5",
+  "stages": [
+    {
+      "id": "python",
+      "command": ["python", "-B", "tools/run_unittest.py"],
+      "cwd": ".",
+      "timeout_seconds": 120,
+      "env_allowlist": [],
+      "junit_report": true,
+      "pytest_events": false
+    },
+    {
+      "id": "frontend",
+      "command": ["python", "-B", "tools/run_node_tests.py"],
+      "cwd": ".",
+      "timeout_seconds": 100,
+      "env_allowlist": [],
+      "junit_report": true,
+      "pytest_events": false
+    },
+    {
+      "id": "native",
+      "command": ["python", "-B", "tools/native_acceptance.py", "--budget-seconds", "110"],
+      "cwd": ".",
+      "timeout_seconds": 120,
+      "env_allowlist": [],
+      "junit_report": true,
+      "pytest_events": false
+    }
+  ]
+}

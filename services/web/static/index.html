@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#183e35">
+  <meta name="description" content="سجل عربي لإدارة الحيوانات والأوزان واستلام الأعلاف وصرفها وتكاليفها.">
+  <title>سجل المزرعة | القطيع والأعلاف</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace-main">انتقل إلى المحتوى</a>
+  <noscript><p class="notice notice-error">تحتاج هذه الواجهة إلى تفعيل JavaScript لتسجيل الدخول وعرض السجلات.</p></noscript>
+  <div id="boot-panel" class="boot-panel" role="status">جارٍ التحقق من الجلسة…</div>
+
+  <section id="login-panel" class="login-layout" role="main" hidden aria-labelledby="login-title">
+    <div class="login-story">
+      <div class="brand brand-light"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>سجل المزرعة<small>القطيع والأعلاف</small></span></div>
+      <div class="login-intro"><span class="eyebrow">كل سجل في مكانه</span><p class="login-headline">متابعة أوضح.<br>قرارات من بياناتك.</p><p>سجّل حيوانات المزرعة وأوزانها، وتابع دفعات الأعلاف وصرفها وتكلفتها بعملتها الأصلية.</p></div>
+      <p class="login-footnote">سجل مستقل لكل مزرعة، وصلاحيات مرتبطة بحسابك.</p>
+    </div>
+    <div class="login-form-wrap">
+      <div class="login-card">
+        <span class="eyebrow">مرحبًا بعودتك</span>
+        <h1 id="login-title" tabindex="-1">تسجيل الدخول</h1>
+        <p class="muted">استخدم الحساب المخصص لك للوصول إلى مزارعك.</p>
+        <div id="login-notice" class="notice notice-warning" role="status" hidden></div>
+        <form id="login-form" method="post" action="/api/login">
+          <fieldset id="login-fields">
+            <legend class="sr-only">بيانات الدخول</legend>
+            <div class="field"><label for="username">اسم المستخدم</label><input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required dir="auto"></div>
+            <div class="field"><label for="password">كلمة المرور</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+          </fieldset>
+          <p id="login-error" class="form-error" role="alert" hidden></p>
+          <button id="login-submit" class="button primary wide" type="submit">الدخول إلى المزرعة</button>
+        </form>
+        <p class="caption">لا تملك حسابًا؟ اطلب بيانات الدخول من مدير المزرعة.</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>سجل المزرعة<small>القطيع والأعلاف</small></span></div>
+      <div class="farm-switch"><label for="farm-select">المزرعة الحالية</label><select id="farm-select" aria-describedby="farm-role"></select><span id="farm-role" class="role-badge"></span></div>
+      <div class="account"><span id="user-name"></span><button id="logout" class="button quiet" type="button">تسجيل الخروج</button></div>
+    </header>
+    <div class="app-layout">
+      <aside class="sidebar" aria-label="التنقل بين السجلات">
+        <span class="nav-caption">مساحة العمل</span>
+        <nav class="main-nav" aria-label="الأقسام">
+          <button class="nav-item active" type="button" data-page="herd" aria-current="page"><span>القطيع</span><span id="nav-herd-count" class="nav-count">—</span></button>
+          <button class="nav-item" type="button" data-page="feeds"><span>الأعلاف</span><span class="nav-subtitle">الدفعات والصرف</span></button>
+          <button class="nav-item" type="button" data-page="costs"><span>التكاليف</span><span class="nav-subtitle">حسب العملة</span></button>
+        </nav>
+        <div class="sidebar-note"><span class="small-label">وقت العرض</span><p id="timezone-label"></p><p class="caption">تُعرض الأوقات حسب منطقتك الزمنية، وتُرسل مع فارقها عن UTC.</p></div>
+      </aside>
+
+      <main id="workspace-main" tabindex="-1">
+        <div id="app-notice" class="notice" role="status" hidden></div>
+        <div id="retired-notice" class="notice notice-warning" hidden><p>هناك طلبات من جلسة سابقة لم يصل تأكيدها. لا يمكن إعادة محاولتها بعد تغير الجلسة. تحقّق من سجلات المزرعة قبل إدخالها مجددًا.</p><button id="acknowledge-retired" class="button secondary" type="button">فهمت؛ إزالة التذكير</button></div>
+        <section id="pending-requests" class="pending-requests" aria-labelledby="pending-title" hidden><h2 id="pending-title">طلبات تحتاج إلى تأكيد</h2><div id="pending-list"></div></section>
+        <p id="mutation-progress" class="notice" role="status" hidden>جارٍ إرسال الطلب، انتظر تأكيد الحفظ…</p>
+        <div id="no-farms" class="empty-state" hidden><h1>لا توجد مزرعة متاحة</h1><p>هذا الحساب غير مرتبط بمزرعة حاليًا. اطلب من المسؤول مراجعة صلاحياتك.</p></div>
+
+        <section id="page-herd" class="page" aria-labelledby="herd-title">
+          <div class="page-header"><div><span class="eyebrow">سجلات الحيوانات</span><h1 id="herd-title">القطيع</h1><p class="muted">هوية كل حيوان وعمره وأوزانه المسجّلة.</p></div><div class="page-actions"><button class="button secondary" data-refresh type="button">تحديث السجلات</button><button id="open-animal" class="button primary" type="button" data-write>إضافة حيوان</button></div></div>
+          <section class="panel" aria-labelledby="animal-list-title">
+            <div class="panel-heading"><div><h2 id="animal-list-title">حيوانات المزرعة</h2><p id="animal-count" class="caption">جارٍ التحميل…</p></div><div class="filters"><div class="field compact"><label for="species-filter">النوع</label><select id="species-filter"><option value="all">جميع الأنواع</option value="cattle">أبقار</option><option value="sheep">أغنام</option><option value="goat">ماعز</option></select></div><div class="field compact"><label for="tag-search">بحث بالوسم</label><input id="tag-search" type="search" placeholder="اكتب وسم الحيوان" autocomplete="off" dir="auto"></div></div></div>
+            <div id="animal-list" aria-live="polite"></div>
+          </section>
+          <section id="animal-profile" class="panel profile-panel" aria-labelledby="profile-title" hidden>
+            <div class="panel-heading"><div><span class="eyebrow">ملف الحيوان</span><h2 id="profile-title"></h2></div><button id="close-profile" class="button quiet" type="button">إغلاق الملف</button></div>
+            <div id="profile-facts" class="fact-grid"></div>
+            <div class="panel-heading section-divider"><div><h3>الأوزان الفردية</h3><p class="caption">كل وزن مرتبط بهذا الحيوان ووقت قياسه ومصدره.</p></div><button id="open-weight" class="button primary" type="button" data-write>تسجيل وزن</button></div>
+            <div id="weight-list" aria-live="polite"></div>
+          </section>
+        </section>
+
+        <section id="page-feeds" class="page" aria-labelledby="feeds-title" hidden>
+          <div class="page-header"><div><span class="eyebrow">حركة الأعلاف</span><h1 id="feeds-title">الأعلاف</h1><p class="muted">استلام الدفعات، ومتابعة رصيدها، وصرفها للحيوانات.</p></div><div class="page-actions"><button class="button secondary" data-refresh type="button">تحديث السجلات</button><button id="open-lot" class="button primary" type="button" data-write>استلام دفعة</button></div></div>
+          <section class="panel" aria-labelledby="lots-title"><div class="panel-heading"><div><h2 id="lots-title">دفعات العلف</h2><p class="caption">تكلفة الاستلام تخص الشراء؛ تُحتسب مصروفات العلف من الصرف الفعّال.</p></div></div><div id="lot-list" aria-live="polite"></div></section>
+          <section class="panel" aria-labelledby="issues-title"><div class="panel-heading"><div><h2 id="issues-title">سجل الصرف للحيوانات</h2><p class="caption">يسجّل الصرف من المخزون، ولا يثبت الكمية التي أكلها الحيوان.</p></div><button id="open-issue" class="button primary" type="button" data-write>صرف علف لحيوان</button></div><div id="issue-list" aria-live="polite"></div></section>
+        </section>
+
+        <section id="page-costs" class="page" aria-labelledby="costs-title" hidden>
+          <div class="page-header"><div><span class="eyebrow">المراجعة المالية</span><h1 id="costs-title">التكاليف</h1><p class="muted">مشتريات العلف ومصروفات الصرف، كلٌّ في سجله.</p></div><button class="button secondary" data-refresh type="button">تحديث السجلات</button></div>
+          <div class="notice subtle"><p>تُعرض كل عملة على حدة دون تحويل أو جمع بين العملات. تكلفة شراء الدفعات ومصروف الصرف قيمتان مستقلتان ولا يُجمعان معًا.</p></div>
+          <div id="cost-list" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+    <footer class="app-footer"><span>سجل المزرعة</span><span>القطيع · الأوزان · الأعلاف</span></footer>
+  </div>
+
+  <dialog id="animal-dialog" aria-labelledby="animal-dialog-title">
+    <div class="dialog-header"><div><span class="eyebrow">سجل جديد</span><h2 id="animal-dialog-title">إضافة حيوان</h2></div><button class="button quiet" type="button" data-close-dialog>إغلاق</button></div>
+    <form id="animal-form">
+      <fieldset data-form-fields><legend class="sr-only">بيانات الحيوان</legend><div class="form-grid">
+        <div class="field"><label for="animal-tag">وسم الحيوان <span class="required-mark">*</span></label><input id="animal-tag" name="tag" required dir="auto" autocomplete="off"></div>
+        <div class="field"><label for="animal-species">النوع <span class="required-mark">*</span></label><select id="animal-species" name="species" required><option value="cattle">أبقار</option><option value="sheep">أغنام</option><option value="goat">ماعز</option></select></div>
+        <div class="field"><label for="animal-sex">الجنس <span class="required-mark">*</span></label><select id="animal-sex" name="sex" required><option value="unknown">غير معروف</option><option value="female">أنثى</option><option value="male">ذكر</option></select></div>
+        <div class="field"><label for="animal-breed">السلالة <span class="optional">اختياري</span></label><input id="animal-breed" name="breed" dir="auto"></div>
+        <div class="field span-2"><label for="birth-mode">معرفة العمر <span class="required-mark">*</span></label><select id="birth-mode" name="birth_mode"><option value="unknown">العمر غير معروف</option><option value="known">تاريخ الميلاد معروف</option><option value="estimated">العمر مقدّر بنطاق</option></select><p class="caption">اترك العمر غير معروف إذا لم تتوفر معلومة موثوقة.</p></div>
+      </div>
+      <fieldset id="birth-known-fields" class="birth-fields" hidden disabled><legend>تاريخ الميلاد المعروف</legend><div class="field"><label for="birth-date">تاريخ الميلاد <span class="required-mark">*</span></label><input id="birth-date" name="birth_date" type="date" required aria-describedby="birth-date-cutoff"><p id="birth-date-cutoff" class="caption"></p></div></fieldset>
+      <fieldset id="birth-estimated-fields" class="birth-fields" hidden disabled><legend>نطاق العمر المقدّر</legend><div class="form-grid"><div class="field"><label for="birth-minimum">الحد الأدنى بالأيام <span class="required-mark">*</span></label><input id="birth-minimum" name="minimum_days" inputmode="numeric" required dir="ltr"></div><div class="field"><label for="birth-maximum">الحد الأعلى بالأيام <span class="required-mark">*</span></label><input id="birth-maximum" name="maximum_days" inputmode="numeric" required dir="ltr"></div><div class="field"><label for="birth-as-of">تاريخ التقدير <span class="required-mark">*</span></label><input id="birth-as-of" name="as_of" type="date" required aria-describedby="birth-estimate-cutoff"><p id="birth-estimate-cutoff" class="caption"></p></div><div class="field"><label for="birth-source">مصدر التقدير <span class="required-mark">*</span></label><input id="birth-source" name="birth_source" required dir="auto"></div></div></fieldset>
+      <div class="form-grid"><div class="field"><label for="animal-dam">الأم <span class="optional">اختياري</span></label><select id="animal-dam" name="dam_id"></select></div><div class="field"><label for="animal-sire">الأب <span class="optional">اختياري</span></label><select id="animal-sire" name="sire_id"></select></div></div><p class="caption">تُعرض الأبقار أو الأغنام أو الماعز من النوع المختار، وبالجنس المناسب، داخل المزرعة الحالية.</p>
+      </fieldset>
+      <p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button primary" type="submit">حفظ الحيوان</button><button class="button secondary" type="button" data-close-dialog>إلغاء</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="weight-dialog" aria-labelledby="weight-dialog-title">
+    <div class="dialog-header"><div><span class="eyebrow">قياس فردي</span><h2 id="weight-dialog-title">تسجيل وزن</h2><p id="weight-target" class="caption"></p></div><button class="button quiet" type="button" data-close-dialog>إغلاق</button></div>
+    <form id="weight-form"><fieldset data-form-fields><legend class="sr-only">بيانات الوزن</legend><div class="form-grid">
+      <div class="field"><label for="weight-quantity">الوزن <span class="required-mark">*</span></label><input id="weight-quantity" name="quantity" inputmode="decimal" required dir="ltr" aria-describedby="weight-precision"></div><div class="field"><label for="weight-unit">الوحدة <span class="required-mark">*</span></label><select id="weight-unit" name="unit"><option value="kg">كيلوغرام</option><option value="g">غرام</option></select></div>
+      <p id="weight-precision" class="caption span-2">حتى 6 منازل عشرية للكيلوغرام أو 3 للغرام، دون فواصل آلاف.</p>
+      <div class="field span-2"><label for="weight-observed">تاريخ القياس ووقته <span class="required-mark">*</span></label><input id="weight-observed" name="observed_at" type="datetime-local" step="1" required dir="ltr" aria-describedby="weight-timezone"><p id="weight-timezone" class="caption timezone-hint"></p><output class="timestamp-preview" data-timestamp-for="weight-observed" aria-live="polite"></output></div>
+      <div class="field"><label for="weight-method">طريقة القياس <span class="required-mark">*</span></label><input id="weight-method" name="method" required placeholder="مثل: ميزان إلكتروني" dir="auto"></div><div class="field"><label for="weight-source">مصدر القياس <span class="required-mark">*</span></label><input id="weight-source" name="source" required placeholder="مثل: قياس مباشر" dir="auto"></div>
+    </div></fieldset><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button primary" type="submit">حفظ الوزن</button><button class="button secondary" type="button" data-close-dialog>إلغاء</button></div></form>
+  </dialog>
+
+  <dialog id="lot-dialog" aria-labelledby="lot-dialog-title">
+    <div class="dialog-header"><div><span class="eyebrow">إضافة إلى المخزون</span><h2 id="lot-dialog-title">استلام دفعة علف</h2></div><button class="button quiet" type="button" data-close-dialog>إغلاق</button></div>
+    <form id="lot-form"><fieldset data-form-fields><legend class="sr-only">بيانات استلام العلف</legend><div class="form-grid">
+      <div class="field span-2"><label for="lot-name">اسم الدفعة <span class="required-mark">*</span></label><input id="lot-name" name="name" required dir="auto"></div>
+      <div class="field"><label for="lot-quantity">الكمية المستلمة <span class="required-mark">*</span></label><input id="lot-quantity" name="quantity" inputmode="decimal" required dir="ltr" aria-describedby="lot-precision"></div><div class="field"><label for="lot-unit">الوحدة <span class="required-mark">*</span></label><select id="lot-unit" name="unit"><option value="kg">كيلوغرام</option><option value="g">غرام</option></select></div>
+      <p id="lot-precision" class="caption span-2">حتى 6 منازل عشرية للكيلوغرام أو 3 للغرام، دون فواصل آلاف.</p>
+      <div class="field"><label for="lot-cost">التكلفة الإجمالية <span class="required-mark">*</span></label><input id="lot-cost" name="total_cost" inputmode="decimal" required dir="ltr" aria-describedby="lot-cost-help"><p id="lot-cost-help" class="caption">منزلتان عشريتان كحد أقصى؛ يُقبل الصفر.</p></div><div class="field"><label for="lot-currency">العملة <span class="required-mark">*</span></label><select id="lot-currency" name="currency" required aria-describedby="currency-help"><option value="">اختر العملة</option value="SAR">ريال سعودي · SAR</option><option value="YER">ريال يمني · YER</option><option value="USD">دولار أمريكي · USD</option><option value="EUR">يورو · EUR</option><option value="AED">درهم إماراتي · AED</option><option value="QAR">ريال قطري · QAR</option></select><p id="currency-help" class="caption">تُحفظ تكلفة الدفعة بالعملة التي تختارها.</p></div>
+      <div class="field span-2"><label for="lot-received">تاريخ الاستلام ووقته <span class="required-mark">*</span></label><input id="lot-received" name="received_at" type="datetime-local" step="1" required dir="ltr" aria-describedby="lot-timezone"><p id="lot-timezone" class="caption timezone-hint"></p><output class="timestamp-preview" data-timestamp-for="lot-received" aria-live="polite"></output></div>
+    </div></fieldset><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button primary" type="submit">حفظ الاستلام</button><button class="button secondary" type="button" data-close-dialog>إلغاء</button></div></form>
+  </dialog>
+
+  <dialog id="issue-dialog" aria-labelledby="issue-dialog-title">
+    <div class="dialog-header"><div><span class="eyebrow">صرف من المخزون</span><h2 id="issue-dialog-title">صرف علف لحيوان</h2></div><button class="button quiet" type="button" data-close-dialog>إغلاق</button></div>
+    <form id="issue-form"><fieldset data-form-fields><legend class="sr-only">بيانات صرف العلف</legend><div class="form-grid">
+      <div class="field span-2"><label for="issue-lot">دفعة العلف <span class="required-mark">*</span></label><select id="issue-lot" name="lot_id" required></select></div><div class="field span-2"><label for="issue-animal">الحيوان <span class="required-mark">*</span></label><select id="issue-animal" name="animal_id" required></select></div>
+      <div class="field"><label for="issue-quantity">الكمية المصروفة <span class="required-mark">*</span></label><input id="issue-quantity" name="quantity" inputmode="decimal" required dir="ltr" aria-describedby="issue-precision"></div><div class="field"><label for="issue-unit">الوحدة <span class="required-mark">*</span></label><select id="issue-unit" name="unit"><option value="kg">كيلوغرام</option><option value="g">غرام</option></select></div><p id="issue-precision" class="caption span-2">حتى 6 منازل عشرية للكيلوغرام أو 3 للغرام، دون فواصل آلاف.</p>
+      <div class="field span-2"><label for="issue-occurred">تاريخ الصرف ووقته <span class="required-mark">*</span></label><input id="issue-occurred" name="occurred_at" type="datetime-local" step="1" required dir="ltr" aria-describedby="issue-timezone"><p id="issue-timezone" class="caption timezone-hint"></p><output class="timestamp-preview" data-timestamp-for="issue-occurred" aria-live="polite"></output></div><div class="field span-2"><label for="issue-note">ملاحظة <span class="optional">اختياري</span></label><textarea id="issue-note" name="note" rows="3" dir="auto"></textarea></div>
+    </div><p class="caption">هذا السجل يثبت صرف العلف من الدفعة للحيوان. تظهر تكلفة الصرف بعد تأكيد الحفظ.</p></fieldset><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button primary" type="submit">تأكيد الصرف</button><button class="button secondary" type="button" data-close-dialog>إلغاء</button></div></form>
+  </dialog>
+
+  <dialog id="void-dialog" aria-labelledby="void-dialog-title">
+    <div class="dialog-header"><div><span class="eyebrow">تصحيح مسجّل</span><h2 id="void-dialog-title">إبطال صرف علف</h2></div><button class="button quiet" type="button" data-close-dialog>إغلاق</button></div>
+    <form id="void-form"><fieldset data-form-fields><legend class="sr-only">سبب إبطال الصرف</legend><div id="void-summary" class="notice subtle"></div><p>يعيد الإبطال الكمية والتكلفة الأصليتين إلى دفعة العلف. يبقى سجل الصرف محفوظًا بحالة «مبطل».</p><div class="field"><label for="void-version">إصدار السجل الذي تراجعه</label><input id="void-version" name="expected_version" readonly required dir="ltr" aria-describedby="void-version-help"><p id="void-version-help" class="caption">لن يُنفّذ الإبطال إذا تغيّر السجل بعد فتح هذه النافذة.</p></div><div class="field"><label for="void-reason">سبب الإبطال <span class="required-mark">*</span></label><textarea id="void-reason" name="reason" rows="3" required dir="auto"></textarea></div></fieldset><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button danger" type="submit">تأكيد إبطال الصرف</button><button class="button secondary" type="button" data-close-dialog>رجوع</button></div></form>
+  </dialog>
+</body>
+</html>

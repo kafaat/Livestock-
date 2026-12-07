@@ -1,0 +1,53 @@
+# Use only with compose.yaml and the explicitly selected bootstrap profile.
+# This separate overlay keeps bootstrap-only variables out of normal startup.
+services:
+  bootstrap:
+    profiles:
+      - bootstrap
+    image: livestock-v5-access:local
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+      args:
+        SERVICE: access
+        PYTHON_BASE_IMAGE: ${PYTHON_BASE_IMAGE:-python:3.12-slim-bookworm}
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16777216,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: "no"
+    network_mode: none
+    environment:
+      SERVICE: access
+      DATA_DB: /data/access.sqlite3
+    volumes:
+      - access_data:/data
+    secrets:
+      - source: bootstrap_password
+        target: bootstrap_password
+    healthcheck:
+      disable: true
+    command:
+      - python
+      - -m
+      - cli
+      - bootstrap
+      - --db
+      - /data/access.sqlite3
+      - --username
+      - ${BOOTSTRAP_USERNAME:?Set BOOTSTRAP_USERNAME explicitly}
+      - --password-file
+      - /run/secrets/bootstrap_password
+      - --tenant-name
+      - ${BOOTSTRAP_TENANT_NAME:?Set BOOTSTRAP_TENANT_NAME explicitly}
+      - --farm-name
+      - ${BOOTSTRAP_FARM_NAME:?Set BOOTSTRAP_FARM_NAME explicitly}
+
+secrets:
+  bootstrap_password:
+    file: ${BOOTSTRAP_PASSWORD_FILE:?Set an existing password file outside the source/build context}

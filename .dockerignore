@@ -1,0 +1,34 @@
+# Allow only the runtime implementation and build inputs into the build context.
+**
+!requirements.in
+!requirements.lock
+!runtime.py
+!cli.py
+!common/
+!common/**
+!services/
+!services/**
+!deployment/
+!deployment/Dockerfile
+!deployment/healthcheck.py
+
+# These exclusions take precedence over source-directory allow rules.
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/.env
+**/.env.*
+**/*.env
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*
+**/*.pem
+**/*.key
+**/*.p12
+**/*password*
+**/*secret*
+services/**/Dockerfile
+services/**/__main__.py
