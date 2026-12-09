@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
+import subprocess
 import unittest
 from uuid import uuid4
 
@@ -19,6 +20,73 @@ from playwright.async_api import expect
 from tests import test_browser_application_v6 as live
 from tests import test_browser_completion_v7 as completion
 from tests import test_browser_core_acceptance_v6 as core_live
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def publish_service_logs(log_root, evidence_root):
+    """Publish flat, non-overwriting evidence compatible with the lab ledger."""
+    planned = {}
+    for run in sorted(log_root.iterdir()):
+        if run.is_symlink() or not run.is_dir():
+            raise ValueError(f"Unexpected service log entry: {run.name}")
+        for source in sorted(run.iterdir()):
+            if source.is_symlink() or not source.is_file():
+                raise ValueError(f"Unexpected service log file: {source.name}")
+            target = evidence_root / f"offline-service-{run.name}-{source.name}"
+            if target in planned:
+                raise ValueError(f"Colliding service log name: {target.name}")
+            if target.exists() or target.is_symlink():
+                raise FileExistsError(target)
+            planned[target] = source
+    created = []
+    staged = []
+    # Keep incomplete bytes outside the ledger; hard-link publication is atomic
+    # per file and refuses to replace a concurrent publisher's evidence.
+    # A deterministic sibling directory is an exclusive publication guard.
+    # An interrupted publisher leaves it behind: refuse reuse, preserve evidence,
+    # and require a fresh run directory rather than guessing ownership.
+    staging = evidence_root.parent / f".{evidence_root.name}.offline-evidence-pending"
+    staging.mkdir(mode=0o700)
+    try:
+        sync_directory(evidence_root.parent)
+        for target, source in planned.items():
+            pending = staging / target.name
+            with source.open("rb") as incoming, pending.open("xb") as outgoing:
+                staged.append(pending)
+                shutil.copyfileobj(incoming, outgoing)
+                outgoing.flush()
+                os.fsync(outgoing.fileno())
+        sync_directory(staging)
+        for target, pending in zip(planned, staged):
+            os.link(pending, target)
+            created.append(target)
+        sync_directory(evidence_root)
+    except BaseException as error:
+        rollback_failed = False
+        for path in reversed(created + staged):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                rollback_failed = True
+                error.add_note(f"Evidence rollback failed for {path.name}: {cleanup_error}")
+        if not rollback_failed:
+            try:
+                staging.rmdir()
+            except OSError as cleanup_error:
+                error.add_note(f"Evidence staging cleanup failed: {cleanup_error}")
+        raise
+    else:
+        for pending in staged:
+            pending.unlink()
+        staging.rmdir()
+        sync_directory(evidence_root.parent)
 
 
 class OfflineCompletionV8Tests(unittest.IsolatedAsyncioTestCase):
@@ -46,12 +114,28 @@ class OfflineCompletionV8Tests(unittest.IsolatedAsyncioTestCase):
 
     @classmethod
     def stop_stack(cls):
-        if cls.process.poll() is None:
-            cls.process.terminate()
-        cls.process.communicate(timeout=20)
-        if getattr(cls, "evidence_root", None):
-            shutil.copytree(cls.logs, cls.evidence_root / "offline-service-logs", dirs_exist_ok=True)
-        cls.temporary.cleanup()
+        try:
+            if cls.process.poll() is None:
+                cls.process.terminate()
+            try:
+                cls.process.communicate(timeout=20)
+            except subprocess.TimeoutExpired as error:
+                try:
+                    cls.process.kill()
+                    cls.process.communicate(timeout=20)
+                except (OSError, subprocess.TimeoutExpired) as shutdown_error:
+                    error.add_note(f"Forced stack shutdown failed: {shutdown_error}")
+                raise
+            if getattr(cls, "evidence_root", None):
+                publish_service_logs(cls.logs, cls.evidence_root)
+        except BaseException as error:
+            try:
+                cls.temporary.cleanup()
+            except OSError as cleanup_error:
+                error.add_note(f"Stack cleanup failed: {cleanup_error}")
+            raise
+        else:
+            cls.temporary.cleanup()
 
     async def asyncSetUp(self):
         await live.BrowserApplicationTests.asyncSetUp(self)

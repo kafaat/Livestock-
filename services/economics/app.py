@@ -1,12 +1,13 @@
 """Authenticated projection of owner facts; local sales documents and collections."""
 from contextlib import closing
 from datetime import datetime, timezone
+from decimal import Decimal
 import hmac
 import json
 import re
 import sqlite3
 import time
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
@@ -152,6 +153,7 @@ def project(event):
         if event.producer=="livestock-core" and kind=="milk.observed":
             if (payload["resource_id"]!=event.resource_id or payload["level"] not in {"individual","group","tank"}
                     or payload["unit"] not in {"kg","L"} or payload.get("species") not in {"cattle","goat","sheep",None}
+                    or payload.get("activity") not in ("milk","mixed","meat","breeding","fattening","replacement","other",None)
                     or payload["measurement_status"] not in {"unknown_calibration","calibration_referenced"}
                     or payload["disposition"] not in {"produced","excluded","calf_internal","delivered","sold"}
                     or not isinstance(payload["quantity"],str)
@@ -166,13 +168,17 @@ def project(event):
         return {}
     if kind=="feeding.recorded":
         record = payload["record"]
-        if record["id"]!=event.resource_id or record["species"] not in {"goat","sheep","cattle"}:
+        if (record["id"]!=event.resource_id or record["species"] not in {"goat","sheep","cattle"}
+                or record["activity"] not in get_args(Activity)):
             raise ValueError("Invalid feeding scope.")
         values = {k:record[k] for k in ("consumed_kg","consumed_dm_kg")}
         for value in values.values():
             if value is not None and (not isinstance(value,str) or
                                       not re.fullmatch(r"(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,16})?",value)):
                 raise ValueError("Invalid mass.")
+        wet, dry = values["consumed_kg"], values["consumed_dm_kg"]
+        if dry is not None and (wet is None or Decimal(dry) > Decimal(wet)):
+            raise ValueError("Dry matter cannot exceed known consumed mass.")
         return dict(values,species=record["species"],activity=record["activity"],kind="feeding")
     if kind=="material_lot.received":
         fact,key,field,sign = payload["record"],"material_acquisition","total_cost",1

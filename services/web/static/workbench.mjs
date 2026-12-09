@@ -189,6 +189,23 @@ async function readFields(controls){
   const result={};for(const {def,read} of controls){const value=await read();if(value!==undefined)result[def.name]=value;}return result;
 }
 
+// Early feedback for cross-field rules; the owner remains authoritative.
+export function validateConditionalFields(id, body){
+  const present=k=>body[k]!==undefined&&body[k]!==null&&body[k]!=='';
+  const require=(ok,key,message)=>{if(!ok)throw new InputError(key,message);};
+  if(id==='core-lifecycle')require(present('purpose')||present('status'),'status','حدد الغرض أو الحالة الجديدة.');
+  if(id==='material-movement')require((body.kind==='transfer')===present('to_location')&&(!present('to_location')||body.to_location!==body.from_location),'to_location','النقل يتطلب موقعين مختلفين، ولا يُحدد موقع مستقبل للحركات الأخرى.');
+  if(id==='supply-feeding'){
+    require(present('animal_id')!==present('group_id'),'animal_id','حدد حيوانًا واحدًا أو مجموعة واحدة.');
+    require(['planned','provided','leftover','waste'].some(present),'provided','أدخل قياسًا واحدًا على الأقل.');
+    require(present('interval_start')===present('interval_end'),'interval_end','حدد بداية الفترة ونهايتها معًا.');
+    if(present('interval_start'))require(present('source'),'source','حدد مصدر قياس الفترة.');
+    if(present('coverage')&&body.coverage!=='unknown')require(present('interval_start'),'interval_start','التغطية تتطلب فترة قياس.');
+    if(body.measurement_basis==='measured_mass_balance')require(['provided','leftover','waste','source'].every(present),'provided','الميزان المقاس يتطلب المقدّم والباقي والفاقد والمصدر.');
+    if(body.feed_issue_ids?.length)require(['animal_id','interval_start','provided'].every(present),'animal_id','ربط الصرف يتطلب حيوانًا وفترة وكمية مقدّمة.');
+  }
+}
+
 export function bindPath(pattern,fields){
   return pattern.replace(/\{(\$[a-z_]+)\}/g,(_,name)=>{
     if(!fields[name]||!/^[-A-Za-z0-9._]+$/.test(fields[name]))throw new InputError(name,'اختر معرّفًا صالحًا للسجل.');
@@ -319,6 +336,7 @@ export class DomainWorkbench{
         let payload=Object.fromEntries(Object.entries(raw).filter(([key])=>!key.startsWith('$')));
         if(payload.file){payload={...payload,...payload.file};delete payload.file;}
         if(action.build)payload=action.build(payload,{pathValues:raw});
+        validateConditionalFields(action.id,payload);
         const description={slot:`domain:${action.id}:${path}`,path:ctx.base+path,label:action.title,receiptKind:action.receiptKind||'entity',
           permission:action.permission,permissions:action.permissions||[],summary:[['المزرعة',ctx.farmName],...action.fields.filter(f=>!['array','object','file'].includes(f.kind)).map(f=>[f.label,raw[f.name]??'غير مسجّل'])]};
         await this.onSubmit(payload,{scope:ctx.scope,description});

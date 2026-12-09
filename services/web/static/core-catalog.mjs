@@ -257,6 +257,7 @@ export const coreCollections = [
     groupPath, optional('as_of', 'وقت الاستعلام التاريخي', 'datetime'),
   ]),
   collection('core-samples', 'قياسات وزن العينات', 'groups', '/groups/{$group_id}/sample-weights', [groupPath]),
+  collection('core-animal-detail', 'تفاصيل الحيوان', 'records', '/animals/{$animal_id}', [animalPath]),
   collection('core-history', 'سجل هوية الحيوان وعضويته', 'records', '/animals/{$animal_id}/history', [animalPath]),
   collection('core-weights', 'قياسات وزن الحيوان وأدلتها', 'records', '/animals/{$animal_id}/weights', [animalPath]),
   collection('core-growth', 'تغير وزن الحيوان بين قياسين', 'records', '/animals/{$animal_id}/growth', [

@@ -102,6 +102,7 @@ export const operationCollections=[
   {id:'tracking-assignments',title:'تاريخ تخصيص الأجهزة',page:'tracking',path:'/device-assignments',permission:'tracking.read'},
   {id:'tracking-measures',title:'القياسات المستلمة',page:'tracking',path:'/telemetry',permission:'tracking.read'},
   {id:'tracking-alerts',title:'الملاحظات ومراجعاتها',page:'tracking',path:'/alerts',permission:'tracking.read'},
+  {id:'tracking-alert-detail',title:'تفاصيل الملاحظة',page:'tracking',path:'/alerts/{$alert_id}',queryfields:[f('$alert_id','معرّف الملاحظة')],permission:'tracking.read'},
   {id:'tracking-reviews',title:'تاريخ مراجعات الملاحظة',page:'tracking',path:'/alerts/{$alert_id}/reviews',queryfields:[f('$alert_id','معرّف الملاحظة')],permission:'tracking.read'},
   {id:'sahool-context',title:'سياق سهول الاختياري',page:'grazing',path:'/sahool/context',permission:'herd.read'},
   ...[['core','القطيع','herd.read'],['supply','الأعلاف','operations.read'],['tracking','التتبّع','tracking.read']].map(([owner,label,permission])=>
