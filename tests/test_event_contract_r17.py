@@ -29,6 +29,9 @@ class EventContractTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict(os.environ,{'LIVESTOCK_CORE_EVENT_KEY_FILE':os.environ['LIVESTOCK_SUPPLY_EVENT_KEY_FILE']}):
             response = await self.post_event(event,producer='livestock-core')
             self.assertEqual(response.status_code,422,response.text)
+            payload['activity']='dairy'  # feeding vocabulary, not herd's milk vocabulary
+            response = await self.post_event(event,producer='livestock-core')
+            self.assertEqual(response.status_code,422,response.text)
             payload['activity']='milk'
             response = await self.post_event(event,producer='livestock-core')
             self.assertEqual(response.status_code,200,response.text)
@@ -46,3 +49,13 @@ class EventContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code,200,response.text)
         self.assertFalse(response.json()['replay'])
         self.assertTrue((await self.post_event(event)).json()['replay'])
+
+
+class MilkVocabularyContractTests(unittest.TestCase):
+    def test_economics_accepts_exactly_herds_milk_activities(self):
+        from typing import get_args
+        from services.economics.app import MILK_ACTIVITIES
+        from services.herd.contracts import Milk
+        herd = {a for arg in get_args(Milk.model_fields['activity'].annotation) for a in get_args(arg)}
+        self.assertEqual(set(MILK_ACTIVITIES), herd)
+        self.assertEqual(len(MILK_ACTIVITIES), len(herd))
