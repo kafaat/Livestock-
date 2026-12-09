@@ -31,7 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.dont_write_bytecode = True
 from runtime import DEFAULT_PORTS
-from tools.atomic_publish import publish_files
+from contextlib import suppress
+from tools.atomic_publish import publish_files, write_new
 
 SERVICES = tuple(DEFAULT_PORTS)
 CLIENT_GROUPS = {
@@ -103,8 +104,12 @@ class Witness:
         return value
 
     def write_json(self, path, value):
-        path.write_text(json.dumps(self.redact(value), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        path.chmod(0o600)
+        """Replace a progressive journal atomically; a crash keeps the previous full copy."""
+        partial = path.with_name("." + path.name + ".partial")
+        with suppress(FileNotFoundError):
+            partial.unlink()
+        write_new(partial, json.dumps(self.redact(value), ensure_ascii=False, indent=2) + "\n", 0o600)
+        os.replace(partial, path)
 
     def emit(self, event):
         clean = self.redact({"at": now(), **event})
@@ -573,16 +578,19 @@ class Witness:
             self.junit: ET.tostring(suite, encoding="utf-8", xml_declaration=True),
             self.path("assertion-groups.json"): encoded(rows),
             self.path("source-sha256.json"): encoded({"before": self.source_before, "after": self.source_after}),
-            self.path("commands.json"): encoded(self.commands),
             self.junit.with_suffix(".catalog.txt"): catalog.encode("utf-8"),
             self.junit.with_suffix(".events.jsonl"): lines_of(self.events),
             self.path("requests.jsonl"): lines_of(row for row in self.events if row.get("event") == "http_request"),
             self.path("summary.json"): encoded(summary),
             self.path("CATALOG.md"): ("\n".join(lines) + "\n").encode("utf-8"),
         }
+        # Progressive journals were rewritten during the run; record their final state.
+        self.write_json(self.path("commands.json"), self.commands)
+        journals = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in (self.path("commands.json"),) if path.exists()}
         # The JUnit summary binds every other file; the JUnit report is linked last.
-        summary = dict(summary, bundle_sha256={path.name: hashlib.sha256(data).hexdigest()
-                                               for path, data in contents.items()})
+        summary = dict(summary, bundle_sha256={**journals, **{path.name: hashlib.sha256(data).hexdigest()
+                                                             for path, data in contents.items()}})
         contents[self.junit.with_suffix(".summary.json")] = encoded(summary)
         publish_files(contents, commit=self.junit, mode=0o600)
         print(json.dumps(summary, ensure_ascii=False))

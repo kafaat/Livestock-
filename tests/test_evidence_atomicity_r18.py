@@ -290,7 +290,10 @@ class EvidenceAtomicityTests(CrashHarness):
     from tools.native_acceptance import Witness
     output = Path(os.environ["CASE"]) / "evidence"
     output.mkdir(mode=0o700)
-    Witness(output / "native.junit.xml", 110).finalize()
+    witness = Witness(output / "native.junit.xml", 110)
+    # A real command writes the progressive commands journal before finalization.
+    witness.command(["true"], cap=5)
+    witness.finalize()
 """
         companions = ("native.junit.summary.json", "native.junit.catalog.txt", "native.junit.events.jsonl",
                       "native-assertion-groups.json", "native-source-sha256.json", "native-commands.json",
