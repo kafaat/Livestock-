@@ -206,6 +206,16 @@ export function validateConditionalFields(id, body){
   }
 }
 
+// The wire body a dialog submits: path fields removed, file inlined, the
+// action's builder applied, then the cross-field rules checked on that body.
+export function buildSubmission(action,raw){
+  let payload=Object.fromEntries(Object.entries(raw).filter(([key])=>!key.startsWith('$')));
+  if(payload.file){payload={...payload,...payload.file};delete payload.file;}
+  if(action.build)payload=action.build(payload,{pathValues:raw});
+  validateConditionalFields(action.id,payload);
+  return payload;
+}
+
 export function bindPath(pattern,fields){
   return pattern.replace(/\{(\$[a-z_]+)\}/g,(_,name)=>{
     if(!fields[name]||!/^[-A-Za-z0-9._]+$/.test(fields[name]))throw new InputError(name,'اختر معرّفًا صالحًا للسجل.');
@@ -333,10 +343,7 @@ export class DomainWorkbench{
       event.preventDefault();if(this.context().busy)return;errorBox.replaceChildren();
       try{
         const raw=await readFields(controls);const path=bindPath(action.path,raw);
-        let payload=Object.fromEntries(Object.entries(raw).filter(([key])=>!key.startsWith('$')));
-        if(payload.file){payload={...payload,...payload.file};delete payload.file;}
-        if(action.build)payload=action.build(payload,{pathValues:raw});
-        validateConditionalFields(action.id,payload);
+        const payload=buildSubmission(action,raw);
         const description={slot:`domain:${action.id}:${path}`,path:ctx.base+path,label:action.title,receiptKind:action.receiptKind||'entity',
           permission:action.permission,permissions:action.permissions||[],summary:[['المزرعة',ctx.farmName],...action.fields.filter(f=>!['array','object','file'].includes(f.kind)).map(f=>[f.label,raw[f.name]??'غير مسجّل'])]};
         await this.onSubmit(payload,{scope:ctx.scope,description});

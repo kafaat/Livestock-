@@ -56,6 +56,9 @@ CURRENCIES = {"SAR","YER","USD","EUR","AED","QAR"}
 Label = Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=250)]
 Species = Literal["cattle","sheep","goat"]
 Activity = Literal["dairy","meat","breeding","calf_rearing","fattening","maintenance","mixed"]
+# Herd's milk-observation vocabulary (services/herd/contracts.py Milk.activity);
+# a contract test keeps the two copies equal without importing across services.
+MILK_ACTIVITIES = ("milk","mixed","meat","breeding","fattening","replacement","other")
 MONEY_KEYS = ("acquisition_cost","feed_expense","material_acquisition","material_expense","sales","invoiced","cash_collected")
 
 
@@ -153,7 +156,7 @@ def project(event):
         if event.producer=="livestock-core" and kind=="milk.observed":
             if (payload["resource_id"]!=event.resource_id or payload["level"] not in {"individual","group","tank"}
                     or payload["unit"] not in {"kg","L"} or payload.get("species") not in {"cattle","goat","sheep",None}
-                    or payload.get("activity") not in ("milk","mixed","meat","breeding","fattening","replacement","other",None)
+                    or payload.get("activity") not in (*MILK_ACTIVITIES,None)
                     or payload["measurement_status"] not in {"unknown_calibration","calibration_referenced"}
                     or payload["disposition"] not in {"produced","excluded","calf_internal","delivered","sold"}
                     or not isinstance(payload["quantity"],str)
