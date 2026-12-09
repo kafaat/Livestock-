@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.dont_write_bytecode = True
 from runtime import DEFAULT_PORTS
+from tools.atomic_publish import publish_files
 
 SERVICES = tuple(DEFAULT_PORTS)
 CLIENT_GROUPS = {
@@ -556,23 +557,34 @@ class Witness:
                 tag = {"failed": "failure", "error": "error", "skipped": "skipped"}[row["status"]]
                 ET.SubElement(case, tag).text = json.dumps(self.redact(row.get("error", {"reason": row.get("reason")})), ensure_ascii=False)
             ET.SubElement(case, "system-out").text = json.dumps({"executed_assertions": len(row.get("assertions", []))})
-        ET.ElementTree(suite).write(self.junit, encoding="utf-8", xml_declaration=True)
-        self.write_json(self.junit.with_suffix(".summary.json"), summary)
-        self.write_json(self.path("assertion-groups.json"), rows)
-        self.write_json(self.path("source-sha256.json"), {"before": self.source_before, "after": self.source_after})
-        self.write_json(self.path("commands.json"), self.commands)
+        def encoded(value):
+            return (json.dumps(self.redact(value), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+        def lines_of(rows):
+            return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode("utf-8")
+
         catalog = "\n".join(CATALOG) + "\n"
-        self.junit.with_suffix(".catalog.txt").write_text(catalog, encoding="utf-8")
-        self.junit.with_suffix(".events.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in self.events), encoding="utf-8")
-        self.path("requests.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in self.events
-                                                     if row.get("event") == "http_request"), encoding="utf-8")
-        self.write_json(self.path("summary.json"), summary)
         lines = ["# Native HTTP assertion catalog", "", "Each case below is an observed assertion group or an explicitly unattempted group.",
                  "This uses six real standalone loopback service processes and the production JavaScript client with a Node-only cookie adapter.",
                  "It is not a browser, DOM, Docker, PostgreSQL, OIDC or production acceptance result.", "",
                  "| Group | Status | Executed assertions |", "| --- | --- | --- |"]
         lines.extend(f"| `{row['id']}` | {row['status']} | {len(row.get('assertions', []))} |" for row in rows)
-        self.path("CATALOG.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        contents = {
+            self.junit: ET.tostring(suite, encoding="utf-8", xml_declaration=True),
+            self.path("assertion-groups.json"): encoded(rows),
+            self.path("source-sha256.json"): encoded({"before": self.source_before, "after": self.source_after}),
+            self.path("commands.json"): encoded(self.commands),
+            self.junit.with_suffix(".catalog.txt"): catalog.encode("utf-8"),
+            self.junit.with_suffix(".events.jsonl"): lines_of(self.events),
+            self.path("requests.jsonl"): lines_of(row for row in self.events if row.get("event") == "http_request"),
+            self.path("summary.json"): encoded(summary),
+            self.path("CATALOG.md"): ("\n".join(lines) + "\n").encode("utf-8"),
+        }
+        # The JUnit summary binds every other file; the JUnit report is linked last.
+        summary = dict(summary, bundle_sha256={path.name: hashlib.sha256(data).hexdigest()
+                                               for path, data in contents.items()})
+        contents[self.junit.with_suffix(".summary.json")] = encoded(summary)
+        publish_files(contents, commit=self.junit, mode=0o600)
         print(json.dumps(summary, ensure_ascii=False))
         return 0 if accepted else 1
 

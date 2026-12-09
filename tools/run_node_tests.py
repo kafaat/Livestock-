@@ -14,7 +14,7 @@ def main():
     if not destination:
         raise SystemExit("Run via the local lab with junit_report=true.")
     report = Path(destination)
-    if report.exists():
+    if os.path.lexists(report) or os.path.lexists(report.with_suffix(".adaptation.json")):
         raise SystemExit("Evidence already exists; choose a fresh run directory.")
     report.parent.mkdir(parents=True, exist_ok=True)
     tests = sorted(ROOT.glob("tests/frontend/*.test.mjs"))
@@ -34,9 +34,8 @@ def main():
                *[str(path) for path in tests]]
     result = subprocess.run(command, cwd=ROOT, timeout=90, check=False)
     if native_report.exists():
-        normalized = normalize_node_junit(native_report, report)
-        import json
-        report.with_suffix(".adaptation.json").write_text(json.dumps(normalized, indent=2) + "\n")
+        # Publishes the strict report and its adaptation record as one set.
+        normalize_node_junit(native_report, report)
     return result.returncode
 
 

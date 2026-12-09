@@ -27,6 +27,7 @@ class UnittestReportV8Tests(unittest.TestCase):
             self.addCleanup(temporary.cleanup)
             directory = Path(temporary.name)
         junit = directory / 'python.xml'
+        self.report_directory = directory
         ids = [test.id() for test in run_unittest.flatten(suite)]
         stdout, stderr = io.StringIO(), io.StringIO()
         code = None
@@ -199,6 +200,10 @@ class UnittestReportV8Tests(unittest.TestCase):
         code, summary, xml, events, ids, _ = self.run_report(
             unittest.defaultTestLoader.loadTestsFromTestCase(Fixture))
         self.assertEqual(code, 0)
+        bundle = summary.pop('bundle_sha256')
+        self.assertEqual(set(bundle), {'python.xml', 'python.events.jsonl', 'python.catalog.txt'})
+        for name, digest in bundle.items():
+            self.assertEqual(hashlib.sha256((self.report_directory / name).read_bytes()).hexdigest(), digest, name)
         self.assertEqual(summary, {
             'runner': 'unittest',
             'test_counts': {'passed': 1, 'failed': 0, 'errors': 0, 'skipped': 0, 'total': 1},

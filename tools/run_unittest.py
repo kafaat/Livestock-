@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+from tools.atomic_publish import publish_files
 
 
 def flatten(suite):
@@ -121,7 +122,8 @@ def main():
     junit=args.junit or (Path(os.environ['PORTABLE_CI_LAB_JUNIT_XML']) if 'PORTABLE_CI_LAB_JUNIT_XML' in os.environ else None)
     if junit is None:
         parser.error('Provide --junit or run through Unified Local Lab')
-    if junit.exists():parser.error('Evidence path already exists; choose a fresh run')
+    bundle=[junit,*(junit.with_suffix(suffix) for suffix in ('.events.jsonl','.catalog.txt','.summary.json'))]
+    if any(os.path.lexists(path) for path in bundle):parser.error('Evidence path already exists; choose a fresh run')
     junit.parent.mkdir(parents=True,exist_ok=True)
     result=unittest.TextTestRunner(verbosity=2,resultclass=RecordedResult).run(suite)
     missing=[i for i in ids if i not in result.records]
@@ -153,9 +155,9 @@ def main():
         suite_xml=ET.Element('testsuites',**{name:str(sum(int(s.get(name)) for s in suites))
                                            for name in ['tests','failures','errors','skipped']})
         suite_xml.extend(suites)
-    ET.ElementTree(suite_xml).write(junit,encoding='utf-8',xml_declaration=True)
-    junit.with_suffix('.events.jsonl').write_text(''.join(json.dumps(e,ensure_ascii=False)+'\n' for e in result.events))
-    catalog='\n'.join(ids)+'\n';junit.with_suffix('.catalog.txt').write_text(catalog)
+    report=ET.tostring(suite_xml,encoding='utf-8',xml_declaration=True)
+    events=''.join(json.dumps(e,ensure_ascii=False)+'\n' for e in result.events).encode()
+    catalog='\n'.join(ids)+'\n'
     summary={'runner':'unittest','test_counts':counts,'subtest_counts_separate':result.subtest_counts,
              'catalog_sha256':hashlib.sha256(catalog.encode()).hexdigest(),'catalog_matches_execution':matches,
              'pytest_events_claimed':False,'production_accepted':False}
@@ -166,7 +168,11 @@ def main():
         summary['fixture_counts_separate']=count_records(result.fixture_records)
         summary['fixture_results']=result.fixture_records
     if unexpected:summary['unexpected_results']=[result.records[i] for i in unexpected]
-    junit.with_suffix('.summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
+    contents={junit:report,bundle[1]:events,bundle[2]:catalog.encode()}
+    # The summary binds the set; the JUnit report is linked last as its commit marker.
+    summary['bundle_sha256']={path.name:hashlib.sha256(data).hexdigest() for path,data in contents.items()}
+    contents[bundle[3]]=(json.dumps(summary,ensure_ascii=False,indent=2)+'\n').encode()
+    publish_files(contents,commit=junit)
     print(json.dumps(summary,ensure_ascii=False))
     return 0 if result.wasSuccessful() and matches and not result.fixture_records and not counts['skipped'] and not counts['failed'] and not counts['errors'] else 1
 
