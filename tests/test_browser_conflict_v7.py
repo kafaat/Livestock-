@@ -28,7 +28,7 @@ class BrowserConflictAcceptanceV7Tests(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
         await live.BrowserApplicationTests.asyncSetUp(self)
-        self.other_context = await self.browser.new_context(viewport={"width": 1360, "height": 1000})
+        self.other_context = await self.browser.new_context(viewport={"width": 1360, "height": 1000}, timezone_id="UTC")
         self.addAsyncCleanup(self.other_context.close)
         self.other_page = await self.other_context.new_page()
         self.other_page.on("pageerror", lambda error: self.errors.append(str(error)))
