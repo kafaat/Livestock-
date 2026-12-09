@@ -246,8 +246,9 @@ def project(event):
     else:
         key,field = "feed_expense","cost"
         sign = {"increase":-1,"decrease":1}[fact["stock_direction"]]
+        # Supply and every report treat "" like an absent link; anything else must be an identifier.
         for link in ("issue_id","movement_id"):
-            if fact.get(link) is not None:
+            if fact.get(link) not in (None,""):
                 identifier(fact[link])
     amount = payload[field] if field=="restored_cost" else fact[field]
     return {"kind":"cost","currency":fact["currency"],"field":key,"minor":sign*money_minor(amount)}

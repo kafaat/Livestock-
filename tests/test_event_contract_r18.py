@@ -86,7 +86,7 @@ class ProducerScopeContractTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stock_offset_links_must_be_identifiers(self):
         for field in ("issue_id","movement_id"):
-            for value in ({"id":"issue"},["issue"],7,""):
+            for value in ({"id":"issue"},["issue"],7,0,False):
                 with self.subTest(field=field,value=value):
                     payload = copy(SUPPLY["stock.movement_recorded"])
                     payload["record"].update(stock_direction="increase",**{field:value})
@@ -95,6 +95,12 @@ class ProducerScopeContractTests(unittest.IsolatedAsyncioTestCase):
         payload = copy(SUPPLY["stock.movement_recorded"])
         payload["record"].update(stock_direction="increase",issue_id="issue-a")
         response = await self.post_event(self.event(event_type="stock.movement_recorded",payload=payload))
+        self.assertEqual(response.status_code,200,response.text)
+        # Supply stores "" for an omitted link and every report reads it as absent.
+        payload = copy(SUPPLY["stock.movement_recorded"])
+        payload["record"].update(id="movement-empty-links",stock_direction="decrease",issue_id="",movement_id="")
+        response = await self.post_event(self.event(event_type="stock.movement_recorded",resource_id="movement-empty-links",source_sequence=2,operation_id="empty-links",
+                                                    payload=payload))
         self.assertEqual(response.status_code,200,response.text)
 
     async def test_core_facts_must_name_their_envelope_resource(self):

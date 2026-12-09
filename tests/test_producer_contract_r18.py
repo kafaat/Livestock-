@@ -118,6 +118,20 @@ class ProducerContractTests(unittest.IsolatedAsyncioTestCase):
         for producer in delivered:
             self.assertEqual(summary["coverage"][producer]["missing_sequences"], 0, summary["coverage"])
 
+    async def test_empty_optional_links_that_supply_accepts_are_accepted(self):
+        # Supply treats "" like an absent issue/movement link, and so does every
+        # Economics reader; ingest must not strand such a loss behind a 422.
+        keys = self.producer_keys()
+        lot = await self.lot()
+        movement = (await self.request("supply", f"feed-lots/{lot['id']}/movements", {
+            "kind": "waste", "quantity": "1", "unit": "kg", "issue_id": "", "movement_id": "", "expected_version": 1,
+            "occurred_at": T2, "reason": "spoiled"}, status=201)).json()
+        envelopes, acks = await self.deliver("supply", "supply-service", keys["supply-service"])
+        recorded = [envelope for envelope in envelopes if envelope["event_type"] == "stock.movement_recorded"]
+        self.assertEqual(len(recorded), 1)
+        self.assertEqual(recorded[0]["resource_id"], movement["id"])
+        self.assertEqual(len(acks), len(envelopes))
+
 
 if __name__ == "__main__":
     unittest.main()

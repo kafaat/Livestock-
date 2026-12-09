@@ -238,6 +238,9 @@ class EvidenceAtomicityTests(CrashHarness):
         self.assertTrue(bundle, "The published set must record the hashes of its own files.")
         for name, digest in bundle.items():
             self.assertEqual(sha(junit.parent / name), digest, name)
+        # Nothing published beside the report may escape the recorded hashes.
+        published = {path.name for path in junit.parent.iterdir() if path.is_file() and not path.name.startswith(".")}
+        self.assertEqual(set(bundle), published - {hashed_by})
 
     def test_killed_unittest_adapter_never_exposes_junit_without_its_complete_set(self):
         body = """
@@ -293,10 +296,14 @@ class EvidenceAtomicityTests(CrashHarness):
     witness = Witness(output / "native.junit.xml", 110)
     # A real command writes the progressive commands journal before finalization.
     witness.command(["true"], cap=5)
+    # The other progressive files: the event stream and the process journal.
+    witness.emit({"event": "probe"})
+    witness.write_json(witness.path("processes.json"), [{"name": "probe"}])
     witness.finalize()
 """
         companions = ("native.junit.summary.json", "native.junit.catalog.txt", "native.junit.events.jsonl",
                       "native-assertion-groups.json", "native-source-sha256.json", "native-commands.json",
+                      "native-events.jsonl", "native-processes.json",
                       "native-requests.jsonl", "native-summary.json", "native-CATALOG.md")
 
         def check(case, killed):
@@ -327,6 +334,25 @@ class EvidenceAtomicityTests(CrashHarness):
         self.assertEqual(executed, [])
         self.assertEqual(stale.read_text(), "stale summary from another run")
         self.assertFalse(junit.exists())
+
+    def test_stale_companion_blocks_a_new_native_witness_before_execution(self):
+        from contextlib import redirect_stderr
+        import io
+        from tools import native_acceptance
+        for suffix in (".summary.json", ".catalog.txt", ".events.jsonl"):
+            with self.subTest(suffix=suffix):
+                directory = self.root / ("native" + suffix.replace(".", "-"))
+                directory.mkdir()
+                junit = directory / "native.junit.xml"
+                stale = junit.with_suffix(suffix)
+                stale.write_text("stale companion from another run")
+                with patch.dict(os.environ, {"PORTABLE_CI_LAB_JUNIT_XML": str(junit)}), \
+                        patch.object(native_acceptance.Witness, "run", side_effect=AssertionError("ran")), \
+                        redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        native_acceptance.main([])
+                self.assertEqual(stale.read_text(), "stale companion from another run")
+                self.assertFalse(junit.exists())
 
     def test_concurrent_publishers_cannot_overwrite_each_other(self):
         target = self.root / "evidence"

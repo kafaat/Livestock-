@@ -12,7 +12,12 @@ flushed. The final name is claimed with an exclusive mkdir, then rename(2)
 atomically replaces that empty claim with the staged tree. A process killed
 before the rename leaves only the ``.partial`` directory, never a partial tree
 at the published name. A claim left by a kill between mkdir and rename is an
-empty directory, which no reader accepts as a snapshot.
+empty directory: the snapshot reader refuses it (no manifest), but a service
+started on an empty restore target would create fresh databases there, so
+the operator must remove the claim before retrying or starting services.
+A kill also leaves the hidden staging directory (``.partial-*`` beside a
+snapshot, ``.publish.partial-*`` beside evidence) with full copies; it is never
+read and needs manual removal.
 """
 from contextlib import contextmanager, suppress
 import errno

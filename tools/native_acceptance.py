@@ -586,8 +586,9 @@ class Witness:
         }
         # Progressive journals were rewritten during the run; record their final state.
         self.write_json(self.path("commands.json"), self.commands)
+        # Every native-* file written during the run (commands, processes, events, snapshot) is bound too.
         journals = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                    for path in (self.path("commands.json"),) if path.exists()}
+                    for path in sorted(self.output.glob("native-*")) if path.is_file() and path not in contents}
         # The JUnit summary binds every other file; the JUnit report is linked last.
         summary = dict(summary, bundle_sha256={**journals, **{path.name: hashlib.sha256(data).hexdigest()
                                                              for path, data in contents.items()}})
@@ -667,7 +668,9 @@ def main(argv=None):
     if output.is_relative_to(ROOT):
         parser.error("Evidence must be outside the source directory.")
     output.mkdir(parents=True, exist_ok=bool(supplied), mode=0o700)
-    if any(output.glob("native-*")) or junit.with_suffix(".summary.json").exists():
+    # Check the whole bundle before running, so a stale companion cannot discard a finished run.
+    companions = [junit.with_suffix(suffix) for suffix in (".summary.json", ".catalog.txt", ".events.jsonl")]
+    if any(output.glob("native-*")) or any(os.path.lexists(path) for path in companions):
         parser.error("Native evidence already exists; refuse overwrite.")
     return Witness(junit, args.budget_seconds).run()
 
