@@ -146,15 +146,53 @@ class Reversal(Input):
     expected_version: Literal[1]
 
 
+# Payload key holding the owner's record for each supply fact. The producer key
+# authenticates a service, not a farm, so every record must repeat the envelope's
+# resource and farm. Supply has written both fields on every record since v5.
+SUPPLY_FACTS = {"feed_lot.received":"receipt","feed_issue.recorded":"issue","feed_issue.voided":"issue",
+                "stock.movement_recorded":"record","material_lot.received":"record",
+                "material.movement_recorded":"record","feeding.recorded":"record",
+                "ration.version_recorded":"record","material.reconciliation_requested":"record",
+                "material.reconciliation_corrected":"record"}
+IDENTIFIER = re.compile(r"[^\x00-\x1f\x7f]{1,250}")
+
+
+def identifier(value):
+    if not isinstance(value,str) or not IDENTIFIER.fullmatch(value) or value!=value.strip():
+        raise ValueError("Invalid identifier.")
+    return value
+
+
+def owned(fact,event,*,farm_required=True):
+    """Bind a producer record to the signed envelope's resource and farm."""
+    if not isinstance(fact,dict) or fact.get("id")!=event.resource_id:
+        raise ValueError("Source fact does not name the envelope resource.")
+    if fact.get("farm_id",None if farm_required else event.farm_id)!=event.farm_id:
+        raise ValueError("Source fact belongs to another farm.")
+    return fact
+
+
 def project(event):
     """Derive only authorized measurement kinds from validated producer facts."""
     kind = event.event_type
     payload = event.payload
+    if event.producer=="tracking-service":
+        if not kind.startswith("tracking."):
+            raise ValueError("Unexpected event type for tracking evidence.")
+        owned(payload,event)
+        return {}
     if event.producer!="supply-service":
-        if kind.startswith(("feed_lot.","feed_issue.","stock.","feeding.","ration.","material.","material_lot.")):
-            raise ValueError("Unexpected producer for feed evidence.")
-        if event.producer=="livestock-core" and kind=="milk.observed":
-            if (payload["resource_id"]!=event.resource_id or payload["level"] not in {"individual","group","tank"}
+        if kind.startswith(("feed_lot.","feed_issue.","stock.","feeding.","ration.","material.","material_lot.",
+                            "tracking.")):
+            raise ValueError("Unexpected producer for this evidence.")
+        if event.producer!="livestock-core":
+            raise ValueError("Unexpected producer.")
+        # Core payloads name their resource and never another farm (clinical text stays in Core).
+        if (payload.get("resource_id")!=event.resource_id
+                or payload.get("farm_id",event.farm_id)!=event.farm_id):
+            raise ValueError("Core fact does not belong to the envelope.")
+        if kind=="milk.observed":
+            if (payload["level"] not in {"individual","group","tank"}
                     or payload["unit"] not in {"kg","L"} or payload.get("species") not in {"cattle","goat","sheep",None}
                     or payload.get("activity") not in (*MILK_ACTIVITIES,None)
                     or payload["measurement_status"] not in {"unknown_calibration","calibration_referenced"}
@@ -167,15 +205,15 @@ def project(event):
                     "level":payload["level"],"unit":payload["unit"],"disposition":payload["disposition"],
                     "measurement_status":payload["measurement_status"],"reported_quantity":payload["quantity"]}
         return {}
+    if kind not in SUPPLY_FACTS:
+        raise ValueError("Unsupported supply fact.")
+    fact = owned(payload[SUPPLY_FACTS[kind]],event)
     if kind in {"ration.version_recorded","material.reconciliation_requested","material.reconciliation_corrected"}:
         return {}
     if kind=="feeding.recorded":
-        record = payload["record"]
-        if (record["id"]!=event.resource_id or record.get("farm_id",event.farm_id)!=event.farm_id
-                or record["species"] not in {"goat","sheep","cattle"}
-                or record["activity"] not in get_args(Activity)):
+        if fact["species"] not in {"goat","sheep","cattle"} or fact["activity"] not in get_args(Activity):
             raise ValueError("Invalid feeding scope.")
-        values = {k:record[k] for k in ("consumed_kg","consumed_dm_kg")}
+        values = {k:fact[k] for k in ("consumed_kg","consumed_dm_kg")}
         for value in values.values():
             if value is not None and (not isinstance(value,str) or
                                       not re.fullmatch(r"(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,16})?",value)):
@@ -183,35 +221,34 @@ def project(event):
         wet, dry = values["consumed_kg"], values["consumed_dm_kg"]
         if dry is not None and (wet is None or Decimal(dry) > Decimal(wet)):
             raise ValueError("Dry matter cannot exceed known consumed mass.")
-        return dict(values,species=record["species"],activity=record["activity"],kind="feeding")
+        return dict(values,species=fact["species"],activity=fact["activity"],kind="feeding")
+    if fact["currency"] not in CURRENCIES:
+        raise ValueError("Invalid source currency.")
     if kind=="material_lot.received":
-        fact,key,field,sign = payload["record"],"material_acquisition","total_cost",1
+        key,field,sign = "material_acquisition","total_cost",1
     elif kind=="material.movement_recorded":
-        fact=payload["record"]
-        if (fact["id"]!=event.resource_id or fact.get("farm_id",event.farm_id)!=event.farm_id
-                or fact["currency"] not in CURRENCIES):
-            raise ValueError("Invalid source fact identity or currency.")
         if fact["kind"]=="transfer":
             return {}
         if fact["kind"] not in {"waste","issue"}:
             raise ValueError("Unsupported material movement.")
         key,field,sign="material_expense","cost",1
     elif kind=="feed_lot.received":
-        fact,key,field,sign = payload["receipt"],"acquisition_cost","total_cost",1
-    elif kind=="feed_issue.recorded":
-        fact,key,field,sign = payload["issue"],"feed_expense","cost",1
-    elif kind=="feed_issue.voided":
-        fact,key,field,sign = payload["issue"],"feed_expense","restored_cost",-1
-        if fact["currency"]!=payload["currency"]:
-            raise ValueError("Restored currency mismatch.")
-    elif kind=="stock.movement_recorded":
-        fact,key,field = payload["record"],"feed_expense","cost"
-        sign = {"increase":-1,"decrease":1}[fact["stock_direction"]]
+        key,field,sign = "acquisition_cost","total_cost",1
+    elif kind in {"feed_issue.recorded","feed_issue.voided"}:
+        # Reports read the issued animal and time back from the stored receipt.
+        identifier(fact["animal_id"])
+        timestamp(fact["occurred_at"])
+        key,field,sign = "feed_expense","cost",1
+        if kind=="feed_issue.voided":
+            field,sign = "restored_cost",-1
+            if fact["currency"]!=payload["currency"]:
+                raise ValueError("Restored currency mismatch.")
     else:
-        raise ValueError("Unsupported supply fact.")
-    if (fact["id"]!=event.resource_id or fact.get("farm_id",event.farm_id)!=event.farm_id
-            or fact["currency"] not in CURRENCIES):
-        raise ValueError("Invalid source fact identity or currency.")
+        key,field = "feed_expense","cost"
+        sign = {"increase":-1,"decrease":1}[fact["stock_direction"]]
+        for link in ("issue_id","movement_id"):
+            if fact.get(link) is not None:
+                identifier(fact[link])
     amount = payload[field] if field=="restored_cost" else fact[field]
     return {"kind":"cost","currency":fact["currency"],"field":key,"minor":sign*money_minor(amount)}
 

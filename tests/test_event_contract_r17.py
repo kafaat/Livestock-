@@ -10,7 +10,7 @@ class EventContractTests(unittest.IsolatedAsyncioTestCase):
     send = fixture.EconomicsTests.send
 
     async def test_invalid_feeding_activity_rejected_before_receipt(self):
-        record = {'id':'resource-a','species':'goat','activity':[], 'consumed_kg':'2','consumed_dm_kg':None}
+        record = {'id':'resource-a','farm_id':fixture.legacy.FARM,'species':'goat','activity':[], 'consumed_kg':'2','consumed_dm_kg':None}
         event = self.event(event_type='feeding.recorded',payload={'record':record})
         response = await self.post_event(event)
         self.assertEqual(response.status_code,422,response.text)
@@ -38,7 +38,7 @@ class EventContractTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(response.json()['replay'])
 
     async def test_feeding_dry_matter_cannot_exceed_consumption(self):
-        record = {'id':'resource-a','species':'goat','activity':'dairy',
+        record = {'id':'resource-a','farm_id':fixture.legacy.FARM,'species':'goat','activity':'dairy',
                   'consumed_kg':'2','consumed_dm_kg':'3'}
         event = self.event(event_type='feeding.recorded',payload={'record':record})
         self.assertEqual((await self.post_event(event)).status_code,422)

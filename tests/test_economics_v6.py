@@ -202,7 +202,7 @@ class EconomicsTests(unittest.IsolatedAsyncioTestCase):
             e = self.event(source_sequence=2*index+1)
             e["payload"]["receipt"].update(currency=currency,total_cost=amount)
             self.assertEqual((await self.post_event(e)).status_code,200)
-            record = {"id":"resource-a","species":species,"activity":"dairy","consumed_kg":"2.2",
+            record = {"id":"resource-a","farm_id":legacy.FARM,"species":species,"activity":"dairy","consumed_kg":"2.2",
                       "consumed_dm_kg":None}
             feed = self.event(source_sequence=2*index+2,event_type="feeding.recorded",payload={"record":record})
             self.assertEqual((await self.post_event(feed)).status_code,200)
@@ -215,7 +215,7 @@ class EconomicsTests(unittest.IsolatedAsyncioTestCase):
                                         "unit":unit,"disposition":disposition,"quantity":quantity,
                                         "measurement_status":"unknown_calibration"})
                 self.assertEqual((await self.post_event(e,producer="livestock-core")).status_code,200)
-        missing = self.event(source_sequence=8,event_type="ration.version_recorded",payload={"record":{}})
+        missing = self.event(source_sequence=8,event_type="ration.version_recorded",payload={"record":{"id":"resource-a","farm_id":legacy.FARM}})
         self.assertEqual((await self.post_event(missing)).status_code,200)
         report = await self.summary()
         self.assertEqual(report["coverage"]["supply-service"]["missing_sequences"],1)
@@ -251,7 +251,8 @@ class EconomicsTests(unittest.IsolatedAsyncioTestCase):
         acquisition=self.event()
         self.assertEqual((await self.post_event(acquisition)).status_code,200)
         issue=self.event(source_sequence=2,event_type="feed_issue.recorded",payload={"issue":{
-            "id":"resource-a","farm_id":legacy.FARM,"currency":"USD","cost":"0.05"}})
+            "id":"resource-a","farm_id":legacy.FARM,"animal_id":"animal-a","occurred_at":"2025-01-01T00:00:00Z",
+            "currency":"USD","cost":"0.05"}})
         self.assertEqual((await self.post_event(issue)).status_code,200)
         period={"name":"Recorded head days","period_start":"2024-12-01T00:00:00Z","period_end":"2025-02-01T00:00:00Z",
                 "basis":"head_days","source":"observations-5","centers":[{"center_id":"A","weight":"1","source":"day sheet A"},
@@ -274,7 +275,8 @@ class EconomicsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.send("GET",path)).json()["items"][0]["policy_version"],1)
         self.assertIsNone((await self.summary())["operating_margin"]["value"])
         void=self.event(source_sequence=3,event_type="feed_issue.voided",payload={"currency":"USD","restored_cost":"0.05",
-                        "issue":{"id":"resource-a","farm_id":legacy.FARM,"currency":"USD","cost":"0.05"}})
+                        "issue":{"id":"resource-a","farm_id":legacy.FARM,"animal_id":"animal-a",
+                        "occurred_at":"2025-01-01T00:00:00Z","currency":"USD","cost":"0.05"}})
         self.assertEqual((await self.post_event(void)).status_code,200)
         item=(await self.send("GET",path)).json()["items"][0]
         self.assertEqual(item["status"],"requires_review")
@@ -283,11 +285,12 @@ class EconomicsTests(unittest.IsolatedAsyncioTestCase):
     async def test_later_stock_offsets_restate_original_issue_and_loss_period_only(self):
         def movement(sequence, identifier, direction, amount, occurred, **links):
             return self.event(source_sequence=sequence,resource_id=identifier,event_type="stock.movement_recorded",
-                              occurred_at=occurred,payload={"record":{"id":identifier,"stock_direction":direction,
+                              occurred_at=occurred,payload={"record":{"id":identifier,"farm_id":legacy.FARM,"stock_direction":direction,
                               "cost":amount,"currency":"USD",**links}})
         first, later = "2025-01-03T08:00:00Z", "2025-01-10T08:00:00Z"
         issue = self.event(event_type="feed_issue.recorded",resource_id="issue",occurred_at=first,
-                           payload={"issue":{"id":"issue","cost":"0.05","currency":"USD"}})
+                           payload={"issue":{"id":"issue","farm_id":legacy.FARM,"animal_id":"animal-a",
+                                    "occurred_at":first,"cost":"0.05","currency":"USD"}})
         loss = movement(2,"loss","decrease","0.10",first)
         returned = movement(3,"return","increase","0.02",later,issue_id="issue")
         corrected = movement(4,"correction","increase","0.06",later,movement_id="loss")
@@ -310,7 +313,8 @@ class EconomicsTests(unittest.IsolatedAsyncioTestCase):
         supply=self.event()
         self.assertEqual((await self.post_event(supply)).status_code,200)
         issue=self.event(source_sequence=2,event_type="feed_issue.recorded",payload={"issue":{
-            "id":"resource-a","farm_id":legacy.FARM,"currency":"USD","cost":"3.25"}})
+            "id":"resource-a","farm_id":legacy.FARM,"animal_id":"animal-a","occurred_at":"2025-01-01T00:00:00Z",
+            "currency":"USD","cost":"3.25"}})
         self.assertEqual((await self.post_event(issue)).status_code,200)
         for kind,amount in [("sale","9.00"),("invoice","12")]:
             r=await self.send("POST",legacy.BASE+"/financial-records",{"kind":kind,"currency":"USD","amount":amount,
