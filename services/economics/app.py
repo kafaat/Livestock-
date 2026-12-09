@@ -171,7 +171,8 @@ def project(event):
         return {}
     if kind=="feeding.recorded":
         record = payload["record"]
-        if (record["id"]!=event.resource_id or record["species"] not in {"goat","sheep","cattle"}
+        if (record["id"]!=event.resource_id or record.get("farm_id",event.farm_id)!=event.farm_id
+                or record["species"] not in {"goat","sheep","cattle"}
                 or record["activity"] not in get_args(Activity)):
             raise ValueError("Invalid feeding scope.")
         values = {k:record[k] for k in ("consumed_kg","consumed_dm_kg")}
@@ -187,6 +188,9 @@ def project(event):
         fact,key,field,sign = payload["record"],"material_acquisition","total_cost",1
     elif kind=="material.movement_recorded":
         fact=payload["record"]
+        if (fact["id"]!=event.resource_id or fact.get("farm_id",event.farm_id)!=event.farm_id
+                or fact["currency"] not in CURRENCIES):
+            raise ValueError("Invalid source fact identity or currency.")
         if fact["kind"]=="transfer":
             return {}
         if fact["kind"] not in {"waste","issue"}:
