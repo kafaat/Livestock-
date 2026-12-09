@@ -38,6 +38,11 @@ class SafeArgumentParser(argparse.ArgumentParser):
         self.exit(2, "Invalid or missing arguments. Use --help; passwords require --password-file.\n")
 
 
+
+def python_command():
+    """The interpreter for supervised children; keeps -B so a test run never writes bytecode into the source."""
+    return [sys.executable, *(["-B"] if sys.flags.dont_write_bytecode else [])]
+
 def read_password_file(path: str | Path) -> str:
     selected = Path(path).expanduser()
     descriptor = os.open(selected, os.O_RDONLY | os.O_NONBLOCK)
@@ -382,7 +387,7 @@ def _serve_locked(args) -> int:
             handle = os.fdopen(descriptor, "w", encoding="utf-8")
             handles.append(handle)
             process = subprocess.Popen(
-                [sys.executable, "-m", "runtime"], cwd=root, env=environment,
+                [*python_command(), "-m", "runtime"], cwd=root, env=environment,
                 stdin=subprocess.DEVNULL, stdout=handle, stderr=subprocess.STDOUT,
                 start_new_session=True,
             )

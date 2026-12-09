@@ -103,7 +103,7 @@ def main():
             p.error("Supply --chromium-bin or CHROMIUM_BIN, or place Chromium on PATH.")
         env["CHROMIUM_BIN"]=str(Path(browser).absolute())
         modules.append("tests.test_browser_queue_v6")
-    return subprocess.call([sys.executable,"-m","unittest","-v",*modules],env=env,
+    return subprocess.call([sys.executable,"-B","-m","unittest","-v",*modules],env=env,
                            cwd=Path(__file__).resolve().parents[1])
 
 

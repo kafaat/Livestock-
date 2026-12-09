@@ -140,7 +140,7 @@ class RuntimeV6Tests(unittest.TestCase):
                     ports[name]=sock.getsockname()[1]
             for attempt in range(2):
                 logs=root/("logs-"+str(attempt))
-                args=[sys.executable,"-m","cli","serve","--state-dir",str(state),"--log-dir",str(logs),
+                args=[sys.executable,"-B","-m","cli","serve","--state-dir",str(state),"--log-dir",str(logs),
                       "--ready-timeout","40","--duration","90"]
                 for name,port in ports.items():
                     args.extend(["--"+name+"-port",str(port)])
@@ -190,7 +190,7 @@ class RuntimeV6Tests(unittest.TestCase):
             state=Path(work)
             secret=state/"account-password"
             secret.write_text(secrets.token_urlsafe(34));secret.chmod(0o600)
-            result=subprocess.run([sys.executable,"-m","cli","bootstrap","--db",str(state/"access.sqlite3"),
+            result=subprocess.run([sys.executable,"-B","-m","cli","bootstrap","--db",str(state/"access.sqlite3"),
                                    "--username","relay-owner","--password-file",str(secret),"--farm-name","Farm",
                                    "--tenant-name","Tenant"],capture_output=True,text=True,check=True)
             owner=json.loads(result.stdout)

@@ -31,7 +31,7 @@ class RuntimeConfigurationTests(unittest.TestCase):
             environment = os.environ.copy()
             environment.update({"SERVICE": "access", "DATA_DB": str(path)})
             result = subprocess.run(
-                [sys.executable, "-c", "import runtime, cli; print('imported')"],
+                [sys.executable, "-B", "-c", "import runtime, cli; print('imported')"],
                 cwd=ROOT, env=environment, capture_output=True, text=True, timeout=10,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -156,7 +156,7 @@ class RuntimeConfigurationTests(unittest.TestCase):
                     self.assertEqual(accepted.recv(11), b"still-owned")
 
     def test_owned_teardown_leaves_an_unrelated_test_process_alive(self):
-        command = [sys.executable, "-c", "import time; time.sleep(20)"]
+        command = [sys.executable, "-B", "-c", "import time; time.sleep(20)"]
         owned = subprocess.Popen(command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         unrelated = subprocess.Popen(command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
@@ -206,7 +206,7 @@ class AdministrativeCliTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def command(self, *arguments):
-        result = subprocess.run([sys.executable, "-m", "cli", *arguments], cwd=ROOT, capture_output=True, text=True, timeout=15)
+        result = subprocess.run([sys.executable, "-B", "-m", "cli", *arguments], cwd=ROOT, capture_output=True, text=True, timeout=15)
         self.assertNotIn(self.secret, result.stdout + result.stderr)
         return result
 

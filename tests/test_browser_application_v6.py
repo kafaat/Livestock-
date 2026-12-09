@@ -33,7 +33,7 @@ class BrowserApplicationTests(unittest.IsolatedAsyncioTestCase):
             for name in DEFAULT_PORTS:
                 sock=held.enter_context(socket.socket());sock.bind(('127.0.0.1',0));cls.ports[name]=sock.getsockname()[1]
         cls.logs=cls.root/'logs'
-        command=[sys.executable,'-m','cli','serve','--state-dir',str(cls.state),'--log-dir',str(cls.logs),'--ready-timeout','40','--duration','600']
+        command=[sys.executable,'-B','-m','cli','serve','--state-dir',str(cls.state),'--log-dir',str(cls.logs),'--ready-timeout','40','--duration','600']
         for name,port in cls.ports.items():command.extend(['--'+name+'-port',str(port)])
         env={k:os.environ[k] for k in ('PATH','LANG','LC_ALL') if k in os.environ}
         cls.process=subprocess.Popen(command,cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)

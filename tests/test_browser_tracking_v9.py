@@ -50,7 +50,7 @@ class BrowserTrackingV9Tests(unittest.IsolatedAsyncioTestCase):
                 sock.bind(('127.0.0.1', 0))
                 cls.ports[name] = sock.getsockname()[1]
         cls.logs = cls.root / 'logs'
-        command = [sys.executable, '-m', 'cli', 'serve', '--state-dir', str(cls.state), '--log-dir', str(cls.logs),
+        command = [sys.executable, '-B', '-m', 'cli', 'serve', '--state-dir', str(cls.state), '--log-dir', str(cls.logs),
                    '--ready-timeout', '40', '--duration', '600']
         for name, port in cls.ports.items():
             command.extend(['--' + name + '-port', str(port)])
