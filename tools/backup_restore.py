@@ -1,6 +1,6 @@
 """Private service snapshots. Stop independent writers before a multi-store snapshot."""
 import argparse
-from contextlib import closing, contextmanager, nullcontext
+from contextlib import closing, contextmanager
 import fcntl
 import hashlib
 import json
@@ -12,6 +12,11 @@ import stat
 import subprocess
 import tempfile
 from uuid import UUID
+
+try:
+    from tools.atomic_publish import staged_directory, write_new
+except ModuleNotFoundError:  # executed as tools/backup_restore.py
+    from atomic_publish import staged_directory, write_new
 
 
 DATABASES = tuple(name + ".sqlite3" for name in ("access", "herd", "operations", "economics", "tracking", "adapter"))
@@ -31,14 +36,13 @@ def state_lock(state):
         os.close(fd)
 
 
-@contextmanager
 def new_target(path):
-    path.mkdir(mode=0o700, parents=False, exist_ok=False)
-    try:
-        yield
-    except BaseException:
-        shutil.rmtree(path)
-        raise
+    """Build a private tree that appears at path only once it is complete.
+
+    Yields the staging directory. A rejected or killed run never leaves a
+    partial snapshot, state or media directory at the published name.
+    """
+    return staged_directory(path, mode=0o700)
 
 
 def checksum(path):
@@ -48,7 +52,7 @@ def checksum(path):
 
 def write_manifest(root, kind, paths):
     entries = {path.relative_to(root).as_posix(): checksum(path) for path in sorted(paths)}
-    (root / "manifest.json").write_text(json.dumps({"format": 1, "kind": kind, "sha256": entries},
+    write_new(root / "manifest.json", json.dumps({"format": 1, "kind": kind, "sha256": entries},
                                                  sort_keys=True, indent=2) + "\n")
     return entries
 
@@ -138,24 +142,27 @@ def backup_sqlite(state, destination):
     state, destination = Path(state).resolve(strict=True), Path(destination).absolute()
     if destination.resolve().is_relative_to(state):
         raise ValueError("Backup destination must be outside the live state directory.")
-    with state_lock(state), new_target(destination):
+    with state_lock(state), new_target(destination) as stage:
         files = []
         for name in DATABASES:
             source = state / name
             if source.exists() or source.is_symlink():
-                target = destination / name
+                target = stage / name
                 snapshot_sqlite(source, target)
                 files.append(target)
         if not files:
             raise ValueError("No service databases found.")
         for name in ATTACHMENT_DIRS:
-            files.extend(copy_attachments(state/name, destination/name))
-        validate_sqlite_snapshot(destination)
-        return write_manifest(destination, "sqlite", files)
+            files.extend(copy_attachments(state/name, stage/name))
+        validate_sqlite_snapshot(stage)
+        entries = write_manifest(stage, "sqlite", files)
+    return entries
 
 
 def validated_manifest(root, kind):
     manifest = root / "manifest.json"
+    if not manifest.exists() and not manifest.is_symlink():
+        raise ValueError("Backup manifest is missing; the snapshot is incomplete.")
     ordinary_file(manifest)
     value = json.loads(manifest.read_text())
     if value.get("format") != 1 or value.get("kind") != kind or not isinstance(value.get("sha256"), dict):
@@ -183,12 +190,12 @@ def restore_sqlite(source, destination):
     entries = validated_manifest(source, "sqlite")
     if destination.resolve().is_relative_to(source):
         raise ValueError("Restore destination must be outside the backup.")
-    with new_target(destination):
+    with new_target(destination) as stage:
         for name, digest in entries.items():
-            copy_file(source / name, destination / name)
-            if checksum(destination / name) != digest:
+            copy_file(source / name, stage / name)
+            if checksum(stage / name) != digest:
                 raise ValueError("Restore verification failed.")
-        validate_sqlite_snapshot(destination)
+        validate_sqlite_snapshot(stage)
 
 
 def pg_environment(dsn):
@@ -211,7 +218,7 @@ def pg_command(bin_dir, command, dsn, arguments):
 def backup_postgres(dsn, destination, bin_dir, *, attachments=None):
     import psycopg
     destination = Path(destination).absolute()
-    with new_target(destination), psycopg.connect(dsn) as con:
+    with new_target(destination) as stage, psycopg.connect(dsn) as con:
         con.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         con.execute("SET LOCAL row_security=off")
         token = con.execute("SELECT pg_export_snapshot()").fetchone()[0]
@@ -227,15 +234,16 @@ def backup_postgres(dsn, destination, bin_dir, *, attachments=None):
                 if folder.is_symlink() or destination.resolve().is_relative_to(folder.resolve()):
                     raise ValueError("Invalid media or snapshot location.")
                 meta = json.loads(raw)
-                target = destination/"attachments"/ident
+                target = stage/"attachments"/ident
                 copy_file(folder/ident,target)
                 if target.stat().st_size != meta["size_bytes"] or checksum(target) != meta["sha256"]:
                     raise ValueError("Attachment differs from its committed database fact.")
                 files.append(target)
-        dump = destination / "service.dump"
+        dump = stage / "service.dump"
         pg_command(bin_dir, "pg_dump", dsn, ["--format=custom", "--snapshot", token,"--file", str(dump)])
         dump.chmod(0o600)
-        return write_manifest(destination, "postgres", [dump,*files])
+        entries = write_manifest(stage, "postgres", [dump,*files])
+    return entries
 
 
 PG_RESTORE_GUARD = """
@@ -310,18 +318,23 @@ def restore_postgres(dsn, source, bin_dir, *, attachments=None):
     directory = Path(attachments).absolute() if attachments else None
     if directory and directory.resolve().is_relative_to(source):
         raise ValueError("Restored attachments must be outside the snapshot.")
-    with new_target(directory) if directory else nullcontext():
-        captured_media = []
-        for name in media:
-            target = directory / Path(name).name
-            copy_file(source/name,target)
-            actual_hash = checksum(target)
-            if actual_hash != entries[name]:
-                raise ValueError("Restored attachment checksum failed.")
-            captured_media.append((target.name, target.stat().st_size, actual_hash))
+    # Media is staged privately, then published complete before the database
+    # transaction, so committed Core facts never reference an unpublished file.
+    # A rejected transaction removes the published media directory again.
+    captured_media = []
+    if directory:
+        with new_target(directory) as stage:
+            for name in media:
+                target = stage / Path(name).name
+                copy_file(source/name,target)
+                actual_hash = checksum(target)
+                if actual_hash != entries[name]:
+                    raise ValueError("Restored attachment checksum failed.")
+                captured_media.append((target.name, target.stat().st_size, actual_hash))
+    try:
         # Render only: pg_restore must not connect, start a transaction or commit.
         # One psql transaction owns the empty-target lock, DDL/data and media check.
-        # ON_ERROR_STOP rolls that transaction back before new_target removes media.
+        # ON_ERROR_STOP rolls that transaction back before the media is removed.
         with tempfile.TemporaryDirectory(prefix="livestock-pg-restore-") as temporary:
             private = Path(temporary)
             dump_sql, guard_sql, verify_sql = (private/name for name in ("restore.sql", "guard.sql", "verify.sql"))
@@ -339,6 +352,10 @@ def restore_postgres(dsn, source, bin_dir, *, attachments=None):
                     stream.write(content)
             pg_command(bin_dir, "psql", dsn, ["-X", "--single-transaction", "--set=ON_ERROR_STOP=1",
                 "--file", str(guard_sql), "--file", str(dump_sql), "--file", str(verify_sql)])
+    except BaseException:
+        if directory:
+            shutil.rmtree(directory, ignore_errors=True)
+        raise
 
 
 def main():

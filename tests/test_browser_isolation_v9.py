@@ -37,7 +37,7 @@ class BrowserIsolationV9Tests(NativeIsolationFixture, unittest.IsolatedAsyncioTe
         self.browser = await self.pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN", "/usr/bin/chromium"),
                                                     headless=True, args=["--no-sandbox"])
         self.addAsyncCleanup(self.browser.close)
-        self.context = await self.browser.new_context(viewport={"width": 1360, "height": 1000})
+        self.context = await self.browser.new_context(viewport={"width": 1360, "height": 1000}, timezone_id="UTC")
         self.page = await self.context.new_page()
         self.errors = []
         self.page.on("pageerror", lambda error: self.errors.append(str(error)))

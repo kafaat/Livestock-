@@ -239,7 +239,7 @@ class PostgresTests(unittest.TestCase):
         password.write_text(secrets.token_urlsafe(34)); password.chmod(0o600)
         dsn.write_text(owner); dsn.chmod(0o600)
         def run(*args, expected=0):
-            proc=subprocess.run([sys.executable,"-m","cli",*args,"--owner-dsn-file",str(dsn)],capture_output=True,text=True)
+            proc=subprocess.run([sys.executable,"-B","-m","cli",*args,"--owner-dsn-file",str(dsn)],capture_output=True,text=True)
             self.assertEqual(proc.returncode,expected,proc.stderr)
             return json.loads(proc.stdout) if expected==0 else None
         args=("bootstrap","--username","owner","--password-file",str(password),
@@ -320,19 +320,19 @@ class PostgresTests(unittest.TestCase):
                     maintenance=directory/"admin.dsn";maintenance.write_text(owner);maintenance.chmod(0o600)
         password=secrets.token_urlsafe(34)
         secret=directory/"password";secret.write_text(password);secret.chmod(0o600)
-        admin=subprocess.run([sys.executable,"-m","cli","bootstrap","--owner-dsn-file",str(maintenance),
+        admin=subprocess.run([sys.executable,"-B","-m","cli","bootstrap","--owner-dsn-file",str(maintenance),
                               "--username","native-owner","--password-file",str(secret),"--farm-name","Farm",
                               "--outbox-scopes-file",str(directory/"state/relay-scopes/scopes.json"),
                               "--tenant-name","Tenant"],capture_output=True,text=True,check=True)
         owner_row=json.loads(admin.stdout)
         farm=owner_row["farm_id"]
-        collaborator=subprocess.run([sys.executable,"-m","cli","provision","--owner-dsn-file",str(maintenance),
+        collaborator=subprocess.run([sys.executable,"-B","-m","cli","provision","--owner-dsn-file",str(maintenance),
                      "--username","native-collaborator","--password-file",str(secret),"--role","collaborator",
                      "--display-name","Farm collaborator","--tenant-id",owner_row["tenant_id"],"--farm-id",farm,
                      "--outbox-scopes-file",str(directory/"state/relay-scopes/scopes.json")],
                      capture_output=True,text=True,check=True)
         collaborator_id=json.loads(collaborator.stdout)["actor_id"]
-        args=[sys.executable,"-m","cli","serve","--state-dir",str(directory/"state"),
+        args=[sys.executable,"-B","-m","cli","serve","--state-dir",str(directory/"state"),
               "--log-dir",str(directory/"logs"),"--dsn-dir",str(files),"--ready-timeout","40"]
         for name,port in ports.items():args.extend(["--"+name+"-port",str(port)])
         run=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)

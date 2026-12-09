@@ -141,7 +141,7 @@ from tests.test_offline_completion_v8 import publish_service_logs
 with patch('tests.test_offline_completion_v8.shutil.copyfileobj', side_effect=lambda *a: os._exit(73)):
     publish_service_logs(Path(sys.argv[1]), Path(sys.argv[2]))
 '''
-            result = subprocess.run([sys.executable, '-c', code, str(logs.parent), str(out)], timeout=30)
+            result = subprocess.run([sys.executable, '-B', '-c', code, str(logs.parent), str(out)], timeout=30)
             self.assertEqual(result.returncode, 73)
             with self.assertRaises(FileExistsError):
                 publish_service_logs(logs.parent, out)
@@ -198,7 +198,7 @@ def copy(src, dst):
 with patch('tests.test_offline_completion_v8.shutil.copyfileobj', side_effect=copy):
     publish_service_logs(root / 'first', root / 'out')
 '''
-            child = subprocess.Popen([sys.executable, '-c', code, str(root)])
+            child = subprocess.Popen([sys.executable, '-B', '-c', code, str(root)])
             try:
                 deadline = time.monotonic() + 15
                 while not (root / 'ready').exists():

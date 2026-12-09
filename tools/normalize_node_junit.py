@@ -9,11 +9,25 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.atomic_publish import publish_files
 
-def normalize_node_junit(source: Path, destination: Path):
-    if source.resolve() == destination.resolve() or destination.exists():
+
+def adaptation_path(destination: Path):
+    return destination.with_suffix(".adaptation.json")
+
+
+def normalize_node_junit(source: Path, destination: Path, extra=None):
+    """Publish the strict report and its adaptation record as one set.
+
+    The adaptation record is linked first and the report last, so a visible
+    report always has its adaptation record with the report's own hash.
+    """
+    if (source.resolve() == destination.resolve() or os.path.lexists(destination)
+            or os.path.lexists(adaptation_path(destination))):
         raise ValueError("Keep the native report immutable and use a new destination.")
     raw = source.read_bytes()
     if len(raw) > 8_000_000 or b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
@@ -37,13 +51,17 @@ def normalize_node_junit(source: Path, destination: Path):
         root.append(wrapper)
     if [ET.tostring(case) for case in root.iter("testcase")] != original:
         raise ValueError("Testcase content changed during structural adaptation.")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with destination.open("xb") as stream:
-        ET.ElementTree(root).write(stream, encoding="utf-8", xml_declaration=True)
-    return {"input_sha256": hashlib.sha256(raw).hexdigest(),
-            "output_sha256": hashlib.sha256(destination.read_bytes()).hexdigest(),
-            "testcases_preserved": len(cases), "testcase_content_unchanged": True,
-            "added_testsuite_parent": changed, "test_execution": False}
+    report = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    result = {"input_sha256": hashlib.sha256(raw).hexdigest(),
+              "output_sha256": hashlib.sha256(report).hexdigest(),
+              "testcases_preserved": len(cases), "testcase_content_unchanged": True,
+              "added_testsuite_parent": changed, "test_execution": False, **(extra or {})}
+    try:
+        publish_files({destination: report, adaptation_path(destination): json.dumps(result, indent=2) + "\n"},
+                      commit=destination)
+    except FileExistsError:
+        raise ValueError("Keep the native report immutable and use a new destination.") from None
+    return result
 
 
 def main():
@@ -55,10 +73,9 @@ def main():
                                  if "PORTABLE_CI_LAB_JUNIT_XML" in os.environ else None)
     if destination is None:
         parser.error("Provide --output or the local lab JUnit destination.")
-    result = normalize_node_junit(args.input, destination)
-    result.update(source_report=str(args.input), output_report=str(destination),
-                  evidence_status="REUSED_NODE_REPORT_NO_TEST_RERUN")
-    destination.with_suffix(".adaptation.json").write_text(json.dumps(result, indent=2) + "\n")
+    result = normalize_node_junit(args.input, destination, extra={
+        "source_report": str(args.input), "output_report": str(destination),
+        "evidence_status": "REUSED_NODE_REPORT_NO_TEST_RERUN"})
     print(json.dumps(result))
 
 

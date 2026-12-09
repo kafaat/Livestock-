@@ -10,7 +10,7 @@ class EventContractTests(unittest.IsolatedAsyncioTestCase):
     send = fixture.EconomicsTests.send
 
     async def test_invalid_feeding_activity_rejected_before_receipt(self):
-        record = {'id':'resource-a','species':'goat','activity':[], 'consumed_kg':'2','consumed_dm_kg':None}
+        record = {'id':'resource-a','farm_id':fixture.legacy.FARM,'species':'goat','activity':[], 'consumed_kg':'2','consumed_dm_kg':None}
         event = self.event(event_type='feeding.recorded',payload={'record':record})
         response = await self.post_event(event)
         self.assertEqual(response.status_code,422,response.text)
@@ -38,7 +38,7 @@ class EventContractTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(response.json()['replay'])
 
     async def test_feeding_dry_matter_cannot_exceed_consumption(self):
-        record = {'id':'resource-a','species':'goat','activity':'dairy',
+        record = {'id':'resource-a','farm_id':fixture.legacy.FARM,'species':'goat','activity':'dairy',
                   'consumed_kg':'2','consumed_dm_kg':'3'}
         event = self.event(event_type='feeding.recorded',payload={'record':record})
         self.assertEqual((await self.post_event(event)).status_code,422)
@@ -50,6 +50,31 @@ class EventContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(response.json()['replay'])
         self.assertTrue((await self.post_event(event)).json()['replay'])
 
+    async def test_feeding_foreign_farm_rejected_before_receipt(self):
+        record = {'id':'resource-a','farm_id':'foreign-farm','species':'goat',
+                  'activity':'dairy','consumed_kg':'2','consumed_dm_kg':'1'}
+        event = self.event(event_type='feeding.recorded',payload={'record':record})
+        response = await self.post_event(event)
+        self.assertEqual(response.status_code,422,response.text)
+        record['farm_id']=event['farm_id']
+        response = await self.post_event(event)
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertFalse(response.json()['replay'])
+        self.assertTrue((await self.post_event(event)).json()['replay'])
+
+    async def test_material_transfer_foreign_farm_rejected_before_receipt(self):
+        record = {'id':'resource-a','farm_id':'foreign-farm','kind':'transfer',
+                  'lot_id':'lot-a','lot_version':2,'material_kind':'feed',
+                  'from_location':'store','to_location':'field','quantity':'1','unit':'kg',
+                  'occurred_at':'2025-01-01T00:00:00Z','currency':'USD','cost':'0.00'}
+        event = self.event(event_type='material.movement_recorded',payload={'record':record})
+        response = await self.post_event(event)
+        self.assertEqual(response.status_code,422,response.text)
+        record['farm_id']=event['farm_id']
+        response = await self.post_event(event)
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertFalse(response.json()['replay'])
+        self.assertTrue((await self.post_event(event)).json()['replay'])
 
 class MilkVocabularyContractTests(unittest.TestCase):
     def test_economics_accepts_exactly_herds_milk_activities(self):

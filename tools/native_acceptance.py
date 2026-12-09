@@ -31,6 +31,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.dont_write_bytecode = True
 from runtime import DEFAULT_PORTS
+from contextlib import suppress
+from tools.atomic_publish import publish_files, write_new
 
 SERVICES = tuple(DEFAULT_PORTS)
 CLIENT_GROUPS = {
@@ -102,8 +104,12 @@ class Witness:
         return value
 
     def write_json(self, path, value):
-        path.write_text(json.dumps(self.redact(value), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        path.chmod(0o600)
+        """Replace a progressive journal atomically; a crash keeps the previous full copy."""
+        partial = path.with_name("." + path.name + ".partial")
+        with suppress(FileNotFoundError):
+            partial.unlink()
+        write_new(partial, json.dumps(self.redact(value), ensure_ascii=False, indent=2) + "\n", 0o600)
+        os.replace(partial, path)
 
     def emit(self, event):
         clean = self.redact({"at": now(), **event})
@@ -556,23 +562,38 @@ class Witness:
                 tag = {"failed": "failure", "error": "error", "skipped": "skipped"}[row["status"]]
                 ET.SubElement(case, tag).text = json.dumps(self.redact(row.get("error", {"reason": row.get("reason")})), ensure_ascii=False)
             ET.SubElement(case, "system-out").text = json.dumps({"executed_assertions": len(row.get("assertions", []))})
-        ET.ElementTree(suite).write(self.junit, encoding="utf-8", xml_declaration=True)
-        self.write_json(self.junit.with_suffix(".summary.json"), summary)
-        self.write_json(self.path("assertion-groups.json"), rows)
-        self.write_json(self.path("source-sha256.json"), {"before": self.source_before, "after": self.source_after})
-        self.write_json(self.path("commands.json"), self.commands)
+        def encoded(value):
+            return (json.dumps(self.redact(value), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+        def lines_of(rows):
+            return "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows).encode("utf-8")
+
         catalog = "\n".join(CATALOG) + "\n"
-        self.junit.with_suffix(".catalog.txt").write_text(catalog, encoding="utf-8")
-        self.junit.with_suffix(".events.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in self.events), encoding="utf-8")
-        self.path("requests.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in self.events
-                                                     if row.get("event") == "http_request"), encoding="utf-8")
-        self.write_json(self.path("summary.json"), summary)
         lines = ["# Native HTTP assertion catalog", "", "Each case below is an observed assertion group or an explicitly unattempted group.",
                  "This uses six real standalone loopback service processes and the production JavaScript client with a Node-only cookie adapter.",
                  "It is not a browser, DOM, Docker, PostgreSQL, OIDC or production acceptance result.", "",
                  "| Group | Status | Executed assertions |", "| --- | --- | --- |"]
         lines.extend(f"| `{row['id']}` | {row['status']} | {len(row.get('assertions', []))} |" for row in rows)
-        self.path("CATALOG.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        contents = {
+            self.junit: ET.tostring(suite, encoding="utf-8", xml_declaration=True),
+            self.path("assertion-groups.json"): encoded(rows),
+            self.path("source-sha256.json"): encoded({"before": self.source_before, "after": self.source_after}),
+            self.junit.with_suffix(".catalog.txt"): catalog.encode("utf-8"),
+            self.junit.with_suffix(".events.jsonl"): lines_of(self.events),
+            self.path("requests.jsonl"): lines_of(row for row in self.events if row.get("event") == "http_request"),
+            self.path("summary.json"): encoded(summary),
+            self.path("CATALOG.md"): ("\n".join(lines) + "\n").encode("utf-8"),
+        }
+        # Progressive journals were rewritten during the run; record their final state.
+        self.write_json(self.path("commands.json"), self.commands)
+        # Every native-* file written during the run (commands, processes, events, snapshot) is bound too.
+        journals = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                    for path in sorted(self.output.glob("native-*")) if path.is_file() and path not in contents}
+        # The JUnit summary binds every other file; the JUnit report is linked last.
+        summary = dict(summary, bundle_sha256={**journals, **{path.name: hashlib.sha256(data).hexdigest()
+                                                             for path, data in contents.items()}})
+        contents[self.junit.with_suffix(".summary.json")] = encoded(summary)
+        publish_files(contents, commit=self.junit, mode=0o600)
         print(json.dumps(summary, ensure_ascii=False))
         return 0 if accepted else 1
 
@@ -647,7 +668,9 @@ def main(argv=None):
     if output.is_relative_to(ROOT):
         parser.error("Evidence must be outside the source directory.")
     output.mkdir(parents=True, exist_ok=bool(supplied), mode=0o700)
-    if any(output.glob("native-*")) or junit.with_suffix(".summary.json").exists():
+    # Check the whole bundle before running, so a stale companion cannot discard a finished run.
+    companions = [junit.with_suffix(suffix) for suffix in (".summary.json", ".catalog.txt", ".events.jsonl")]
+    if any(output.glob("native-*")) or any(os.path.lexists(path) for path in companions):
         parser.error("Native evidence already exists; refuse overwrite.")
     return Witness(junit, args.budget_seconds).run()
 

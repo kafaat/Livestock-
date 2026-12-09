@@ -5,6 +5,7 @@ from pathlib import Path
 import sqlite3
 
 from common.db import Database, _reference_schema, _schema_objects, execute_schema, fingerprint
+from tools.atomic_publish import write_new
 from tools.backup_restore import checksum, new_target, snapshot_sqlite, state_lock
 
 
@@ -23,8 +24,9 @@ def migrate_copy(service, source, destination):
     source=Path(source).expanduser().absolute()
     destination=Path(destination).expanduser().absolute()
     old,new=declared[service]
-    with state_lock(source.parent),new_target(destination):
-        target=destination / (service+".sqlite3")
+    # Built in a private staging directory; the destination appears only when complete.
+    with state_lock(source.parent),new_target(destination) as stage:
+        target=stage / (service+".sqlite3")
         snapshot_sqlite(source,target)
         db=Database(target)
         with closing(db.connect()) as con:
@@ -53,5 +55,5 @@ def migrate_copy(service, source, destination):
         result={"service":service,"before_release":release,"after_release":"v6",
                 "before_schema_sha256":fingerprint(before),"after_schema_sha256":fingerprint(after),
                 "output_sha256":checksum(target)}
-        (destination/"migration.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
-        return result
+        write_new(stage/"migration.json",json.dumps(result,indent=2,sort_keys=True)+"\n")
+    return result

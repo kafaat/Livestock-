@@ -21,7 +21,7 @@ class BrowserQueueTests(unittest.IsolatedAsyncioTestCase):
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True);self.thread.start()
         self.pw=await async_playwright().start()
         self.browser=await self.pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_BIN','/usr/bin/chromium'),headless=True,args=['--no-sandbox'])
-        self.context=await self.browser.new_context();self.page=await self.context.new_page()
+        self.context=await self.browser.new_context(timezone_id="UTC");self.page=await self.context.new_page()
         self.url=f'http://127.0.0.1:{self.server.server_port}/'
         await self.page.goto(self.url)
 
