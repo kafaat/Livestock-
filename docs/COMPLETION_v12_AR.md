@@ -62,7 +62,10 @@
 قبل هذا الطلب. وأخفاها أن حاوية التطوير تعمل بتوقيت UTC. **العلاج:** سياقات الرحلات تثبّت `timezone_id="UTC"`. ولكي لا يخفي
 التثبيت عيبًا حقيقيًا، يتحقق `tests/test_browser_timezone_r18.py` في Chromium حقيقي من أن `localDateTimeToOffset`
 يرسل إزاحة المنطقة نفسها في UTC وEurope/Paris وAsia/Aden، وأنه يرفض الوقت غير الموجود عند تقديم الساعة.
-نجحت المجموعات الست (17 اختبارًا) بـ `TZ=Europe/Paris`.
+الحالات الست الفاشلة في `test_browser_completion_v7` و`test_browser_domain_edges_v8` و`test_browser_integration_v8`
+و`test_offline_completion_v8`، وكلها تستعمل سياق `test_browser_application_v6`. أكدت المراجعة المستقلة الثانية بالطفرة أن
+إزالة التثبيت منه تعيد فشلها بتوقيت باريس، وأنها تنجح معه. أما تثبيت UTC في `test_browser_conflict_v7` و`test_browser_isolation_v9`
+و`test_browser_queue_v6` و`test_read_vault_v6` فاحتياط للحتمية، لا علاج لفشل مرصود.
 
 **ما كشفته المراجعة المستقلة على `c41d16b` (الحكم: fail)، وعلاجه:**
 
